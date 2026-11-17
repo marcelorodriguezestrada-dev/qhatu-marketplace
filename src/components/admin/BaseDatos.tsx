@@ -26,6 +26,7 @@ const QUE_ES: Record<string, string> = {
   prospectos: '🎯 Prospectos',
   whatsappSesiones: '💬 Bot WhatsApp: conversaciones',
   whatsappMensajes: '💬 Bot WhatsApp: mensajes recibidos',
+  agenteVendedorEventos: '🧠 Asistente de vendedores: auditoría',
   consumoFirestore: '🔋 Consumo de la base',
   config: '⚙️ Configuración',
   configuracion: '⚙️ Configuración de pagos',

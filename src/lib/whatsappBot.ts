@@ -13,6 +13,7 @@ import { datosDeTienda, responderConsulta } from '@/lib/whatsappConsultas'
 import { achicarParaIA, bajarMedia, enviarBotones, enviarImagen, recortarFoto, enviarTexto, esAdminWhatsapp, registrarEstadoBot, soloDigitos, subirAImgbb } from '@/lib/whatsappApi'
 import { fondoBlanco } from '@/lib/fondoBlancoIA'
 import { crearUsuarioAdmin, ErrorAlta } from '@/lib/crearUsuarioAdmin'
+import { registrarEventoAgenteVendedor } from '@/lib/agenteVendedorAudit'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -29,7 +30,11 @@ type Producto = { id: string; nombre: string; precio: number; precioOriginal?: n
 type Nuevo = { nombre: string; precio: number | null; precioOriginal: number | null; stock: number | null; talles: string[]; colores: string[]; descripcionCorta: string; publico: string; rubro: string; imagenUrl: string; thumbUrl: string; whatsappMensajeId?: string; fondoQuitado?: boolean }
 type Cambios = Partial<Pick<Producto, 'nombre' | 'precio' | 'precioOriginal' | 'stock' | 'descripcionCorta' | 'talles' | 'colores'>> & { estado?: 'activo' | 'oculto' }
 type Alta = { nombreNegocio: string; nombre: string; email: string; whatsapp: string; ciudad: string }
-type Pendiente = { tipo: 'crear'; datos: Nuevo } | { tipo: 'modificar'; productoId: string; nombre: string; cambios: Cambios } | { tipo: 'alta'; datos: Alta }
+type Pendiente = (
+  | { tipo: 'crear'; datos: Nuevo }
+  | { tipo: 'modificar'; productoId: string; nombre: string; cambios: Cambios }
+  | { tipo: 'alta'; datos: Alta }
+) & { auditoriaId?: string }
 type Sesion = { tiendaId?: string; pendiente?: Pendiente | null }
 type Tienda = { id: string; nombreNegocio?: string; ciudad?: string; email?: string; logoUrl?: string; tiposVenta?: any; envioPropio?: any; visibleEn?: string[] }
 
@@ -264,19 +269,26 @@ const resumenAlta = (a: Alta) =>
   ].filter(Boolean).join('\n')
 
 // Devuelve la respuesta, o null si el mensaje no es parte de un alta.
-async function manejarAlta(de: string, texto: string, sesion: Sesion): Promise<unknown> {
+async function manejarAlta(de: string, texto: string, sesion: Sesion, mensajeId: string, admin: boolean): Promise<unknown> {
   const pend = sesion.pendiente?.tipo === 'alta' ? sesion.pendiente.datos : null
+  const auditoriaId = sesion.pendiente?.tipo === 'alta' ? sesion.pendiente.auditoriaId : undefined
   if (pend && esNo(texto)) {
     await guardarSesion(de, { pendiente: null })
+    if (auditoriaId) await registrarEventoAgenteVendedor(auditoriaId, { estado: 'rechazado', rechazada: true })
+    await registrarEventoAgenteVendedor(mensajeId, { tipo: 'alta_vendedor', estado: 'rechazado', accion: 'alta_vendedor' })
     return enviarTexto(de, '👌 Cancelado, no creé ninguna tienda.')
   }
   if (pend && esSi(texto)) {
     if (!pend.nombreNegocio || !pend.email) return enviarTexto(de, `⚠️ Falta ${!pend.nombreNegocio ? 'el nombre de la tienda' : 'el email'}. Escribilo y te muestro el resumen de nuevo.`)
+    if (auditoriaId) await registrarEventoAgenteVendedor(auditoriaId, { estado: 'aprobado', aprobada: true })
+    await registrarEventoAgenteVendedor(mensajeId, { tipo: 'alta_vendedor', estado: 'aprobado', accion: 'alta_vendedor' })
     try {
       // País del número: por su código; si no tiene, el de la ciudad.
       const pais = pend.whatsapp.startsWith('54') ? 'AR' : pend.whatsapp.startsWith('591') ? 'BO' : undefined
       const r = await crearUsuarioAdmin({ email: pend.email, nombre: pend.nombre, nombreNegocio: pend.nombreNegocio, whatsapp: pend.whatsapp, whatsappPais: pais, ciudad: pend.ciudad || undefined })
       await guardarSesion(de, { tiendaId: r.uid, pendiente: null })
+      if (auditoriaId) await registrarEventoAgenteVendedor(auditoriaId, { estado: 'ejecutado', ejecutada: true, tiendaId: r.uid, tiendaNombre: pend.nombreNegocio })
+      await registrarEventoAgenteVendedor(mensajeId, { estado: 'ejecutado', ejecutada: true, tiendaId: r.uid, tiendaNombre: pend.nombreNegocio })
       await enviarTexto(
         de,
         `✅ Creada *${pend.nombreNegocio}* (${buscarCiudad(r.ciudad).nombre}).\n\n🏪 Ya estás trabajando en esta tienda: mandá las fotos de sus productos (con nombre y precio) y las cargo.\nPara volver a otra: *tienda Nombre*.\n\n👇 Este mensaje es para reenviarle al vendedor:`
@@ -292,15 +304,35 @@ async function manejarAlta(de: string, texto: string, sesion: Sesion): Promise<u
         ].filter(Boolean).join('\n')
       )
     } catch (err) {
-      if (err instanceof ErrorAlta) return enviarTexto(de, `⚠️ ${err.message}\nCorregilo escribiendo el dato (ej. otro email) o *cancelar*.`)
+      if (err instanceof ErrorAlta) {
+        if (auditoriaId) await registrarEventoAgenteVendedor(auditoriaId, { estado: 'propuesta', aprobada: false })
+        await registrarEventoAgenteVendedor(mensajeId, { estado: 'respondido' })
+        return enviarTexto(de, `⚠️ ${err.message}\nCorregilo escribiendo el dato (ej. otro email) o *cancelar*.`)
+      }
+      if (auditoriaId) await registrarEventoAgenteVendedor(auditoriaId, { estado: 'error', error: true })
+      await registrarEventoAgenteVendedor(mensajeId, { estado: 'error', error: true })
       await registrarEstadoBot({ ultimoErrorProceso: { at: new Date().toISOString(), de, texto: `Alta: ${(err as any)?.message || err}` } })
       return enviarTexto(de, 'No pude crear la tienda (error del servidor). Probá de nuevo en un rato o creala desde Admin → Usuarios.')
     }
   }
   if (!pend && !PIDE_ALTA.test(texto)) return null
   const datos = await leerAlta(texto, pend)
-  await guardarSesion(de, { pendiente: { tipo: 'alta', datos } })
+  const completa = Boolean(datos.nombreNegocio && datos.email)
+  const idAuditoria = completa ? (auditoriaId || mensajeId) : undefined
+  await guardarSesion(de, { pendiente: { tipo: 'alta', datos, ...(idAuditoria ? { auditoriaId: idAuditoria } : {}) } })
   const falta = !datos.nombreNegocio ? '✍️ ¿Cómo se llama la tienda?' : !datos.email ? '📧 ¿Qué email va a usar para entrar? (si no tiene, creale uno de Gmail)' : ''
+  if (completa && idAuditoria) {
+    await registrarEventoAgenteVendedor(idAuditoria, {
+      tipo: 'alta_vendedor',
+      estado: 'propuesta',
+      accion: 'alta_vendedor',
+      actor: admin ? 'admin' : 'vendedor',
+      huboPropuesta: true,
+    })
+    if (idAuditoria !== mensajeId) await registrarEventoAgenteVendedor(mensajeId, { tipo: 'correccion', estado: 'respondido' })
+  } else {
+    await registrarEventoAgenteVendedor(mensajeId, { tipo: 'alta_vendedor', estado: 'respondido', accion: 'alta_vendedor' })
+  }
   if (falta) return enviarTexto(de, `${resumenAlta(datos)}\n\n${falta}`)
   return enviarBotones(de, `${resumenAlta(datos)}\n\n¿La creo? (podés corregir escribiendo, ej: _ciudad La Paz_)`, [{ id: 'si', titulo: '✅ Crear' }, { id: 'no', titulo: '❌ Cancelar' }])
 }
@@ -440,6 +472,12 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return
   }
   const admin = esAdminWhatsapp(de)
+  await registrarEventoAgenteVendedor(m.id, {
+    createdAt: new Date().toISOString(),
+    actor: admin ? 'admin' : 'vendedor',
+    tipo: m.type === 'image' ? 'foto_producto' : 'mensaje',
+    estado: 'recibido',
+  })
   if (m.type === 'image') {
     await registrarActividadWhatsapp(m.id, {
       mensajeId: m.id,
@@ -461,14 +499,18 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
   const pideTienda = PIDE_ALTA.test(texto) ? null : texto.match(/^tienda\s*:?\s+(.+)$/i)
   if (admin && pideTienda) {
     const t = await buscarTienda(pideTienda[1])
-    if (!t) return enviarTexto(de, `No encontré la tienda “${pideTienda[1]}”. Escribí el nombre como figura en Clasi Click.\n🆕 Si es nueva: *nueva tienda ${pideTienda[1]}, su email, su WhatsApp, ciudad*`)
+    if (!t) {
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'respondido', accion: 'seleccionar_tienda' })
+      return enviarTexto(de, `No encontré la tienda “${pideTienda[1]}”. Escribí el nombre como figura en Clasi Click.\n🆕 Si es nueva: *nueva tienda ${pideTienda[1]}, su email, su WhatsApp, ciudad*`)
+    }
     await guardarSesion(de, { tiendaId: t.id, pendiente: null })
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'respondido', accion: 'seleccionar_tienda', tiendaId: t.id, tiendaNombre: t.nombreNegocio || null })
     const n = (await productosDe(t.id)).length
     return enviarTexto(de, `🏪 Listo, trabajás en *${t.nombreNegocio || t.email}* (${buscarCiudad(ciudadDe(t)).nombre}, ${n} productos).\nMandá una foto con su texto o escribí lo que querés cambiar.`)
   }
   // 🆕 Admin: alta de una tienda nueva (y después sus productos).
   if (admin && m.type !== 'image' && texto && (PIDE_ALTA.test(texto) || sesion.pendiente?.tipo === 'alta')) {
-    const respuesta = await manejarAlta(de, texto, sesion)
+    const respuesta = await manejarAlta(de, texto, sesion, m.id, admin)
     if (respuesta !== null) return respuesta
   }
   if (sesion.tiendaId && (admin || propias.some((t) => t.id === sesion.tiendaId))) {
@@ -484,16 +526,22 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     })
   }
   if (!tienda) {
-    if (admin) return enviarTexto(de, '🛠️ Sos admin: primero elegí la tienda, ej: *tienda Creaciones Liz*\n🆕 O creá una nueva: *nueva tienda Creaciones Liz, liz@gmail.com, 1125952486, Buenos Aires*')
+    if (admin) {
+      await registrarEventoAgenteVendedor(m.id, { estado: 'sin_tienda' })
+      return enviarTexto(de, '🛠️ Sos admin: primero elegí la tienda, ej: *tienda Creaciones Liz*\n🆕 O creá una nueva: *nueva tienda Creaciones Liz, liz@gmail.com, 1125952486, Buenos Aires*')
+    }
     if (propias.length > 1) {
       // Varias tiendas con el mismo número: se elige escribiendo su nombre.
       const elegida = propias.find((t) => texto && normal(t.nombreNegocio || '').includes(normal(texto)))
       if (elegida) {
         await guardarSesion(de, { tiendaId: elegida.id, pendiente: null })
+        await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'respondido', accion: 'seleccionar_tienda', tiendaId: elegida.id, tiendaNombre: elegida.nombreNegocio || null })
         return enviarTexto(de, `🏪 Listo: *${elegida.nombreNegocio}*. Mandá una foto con su texto o escribí lo que querés cambiar.`)
       }
+      await registrarEventoAgenteVendedor(m.id, { estado: 'respondido', accion: 'seleccionar_tienda' })
       return enviarTexto(de, `Tenés varias tiendas: ${propias.map((t) => `*${t.nombreNegocio || t.id}*`).join(', ')}. Escribí el nombre de la que querés usar.`)
     }
+    await registrarEventoAgenteVendedor(m.id, { estado: 'sin_tienda' })
     return enviarTexto(de, `Este número no está registrado en ninguna tienda de Clasi Click. Cargá tu WhatsApp en ${SITE_URL}/vender → Mi tienda, o pedile al administrador que te dé de alta.`)
   }
 
@@ -502,20 +550,44 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
 
   // ✅ / ❌ de lo que estaba esperando.
   if (pendiente && esSi(texto)) {
+    const tipoAccion = pendiente.tipo === 'crear' ? 'crear_producto' : 'modificar_producto'
+    const idAuditoria = pendiente.auditoriaId || m.id
+    await registrarEventoAgenteVendedor(idAuditoria, { estado: 'aprobado', aprobada: true })
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'aprobado', accion: tipoAccion, tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
     await guardarSesion(de, { pendiente: null })
     if (pendiente.tipo === 'crear') {
       if (!pendiente.datos.nombre || !pendiente.datos.precio) {
         await guardarSesion(de, { pendiente })
+        await registrarEventoAgenteVendedor(idAuditoria, { estado: 'propuesta', aprobada: false })
+        await registrarEventoAgenteVendedor(m.id, { estado: 'respondido' })
         return enviarTexto(de, !pendiente.datos.nombre ? '⚠️ Falta el nombre. Escribilo, ej: *Conjunto de keten frizado*' : '⚠️ Falta el precio. Escribilo, ej: *15000*')
       }
-      const id = await crearProducto(tienda, pendiente.datos, de)
-      return enviarTexto(de, `✅ ${pendiente.datos.rubro ? 'Publicado' : 'Guardado (pendiente: falta la categoría, la elegís en la web)'}: *${pendiente.datos.nombre}*\n${SITE_URL}/producto/${id}`)
+      try {
+        const id = await crearProducto(tienda, pendiente.datos, de)
+        await registrarEventoAgenteVendedor(idAuditoria, { estado: 'ejecutado', ejecutada: true, tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+        await registrarEventoAgenteVendedor(m.id, { tipo: 'crear_producto', estado: 'ejecutado', ejecutada: true, tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+        return enviarTexto(de, `✅ ${pendiente.datos.rubro ? 'Publicado' : 'Guardado (pendiente: falta la categoría, la elegís en la web)'}: *${pendiente.datos.nombre}*\n${SITE_URL}/producto/${id}`)
+      } catch (err) {
+        await registrarEventoAgenteVendedor(idAuditoria, { estado: 'error', error: true })
+        await registrarEventoAgenteVendedor(m.id, { estado: 'error', error: true })
+        throw err
+      }
     }
     if (pendiente.tipo !== 'modificar') return enviarTexto(de, ayuda(ciudadId, admin))
-    await modificarProducto(pendiente.productoId, pendiente.cambios)
-    return enviarTexto(de, `✅ Listo, actualicé *${pendiente.nombre}*.\n${SITE_URL}/producto/${pendiente.productoId}`)
+    try {
+      await modificarProducto(pendiente.productoId, pendiente.cambios)
+      await registrarEventoAgenteVendedor(idAuditoria, { estado: 'ejecutado', ejecutada: true, tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'modificar_producto', estado: 'ejecutado', ejecutada: true, tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+      return enviarTexto(de, `✅ Listo, actualicé *${pendiente.nombre}*.\n${SITE_URL}/producto/${pendiente.productoId}`)
+    } catch (err) {
+      await registrarEventoAgenteVendedor(idAuditoria, { estado: 'error', error: true })
+      await registrarEventoAgenteVendedor(m.id, { estado: 'error', error: true })
+      throw err
+    }
   }
   if (pendiente && esNo(texto)) {
+    if (pendiente.auditoriaId) await registrarEventoAgenteVendedor(pendiente.auditoriaId, { estado: 'rechazado', rechazada: true })
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'rechazado', accion: pendiente.tipo === 'crear' ? 'crear_producto' : 'modificar_producto', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
     await guardarSesion(de, { pendiente: null })
     if (pendiente.tipo === 'crear' && pendiente.datos.whatsappMensajeId) {
       await registrarActividadWhatsapp(pendiente.datos.whatsappMensajeId, { estado: 'cancelado' })
@@ -530,7 +602,28 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return r ? [r.categoriaLabel, r.grupo, /^otros?$/i.test(r.label) ? '' : r.label].filter(Boolean).join(' › ') : ''
   }
   const pedirConfirmacion = async (p: Pendiente, cuerpo: string) => {
-    await guardarSesion(de, { pendiente: p })
+    const auditoriaId = p.auditoriaId || m.id
+    const pendienteAuditable = { ...p, auditoriaId }
+    const tipo = p.tipo === 'crear' ? 'crear_producto' : p.tipo === 'modificar' ? 'modificar_producto' : 'alta_vendedor'
+    await guardarSesion(de, { pendiente: pendienteAuditable })
+    await registrarEventoAgenteVendedor(auditoriaId, {
+      tipo,
+      estado: 'propuesta',
+      accion: tipo,
+      actor: admin ? 'admin' : 'vendedor',
+      tiendaId: tienda.id,
+      tiendaNombre: tienda.nombreNegocio || null,
+      huboPropuesta: true,
+    })
+    if (auditoriaId !== m.id) {
+      await registrarEventoAgenteVendedor(m.id, {
+        tipo: 'correccion',
+        estado: 'respondido',
+        accion: tipo,
+        tiendaId: tienda.id,
+        tiendaNombre: tienda.nombreNegocio || null,
+      })
+    }
     // A un producto nuevo sin nombre o sin precio se le pide lo que falta antes de ofrecer guardarlo.
     if (p.tipo === 'crear' && !p.datos.nombre) return enviarTexto(de, `${cuerpo}\n\n✍️ ¿Cómo se llama el producto? ${v(ciudadId, 'Escríbelo', 'Escribilo')}, ej: *Conjunto de keten frizado*`)
     if (p.tipo === 'crear' && !p.datos.precio) return enviarTexto(de, `${cuerpo}\n\n💰 ¿Cuánto cuesta? ${v(ciudadId, 'Responde', 'Respondé')} solo con el precio, ej: *8000*`)
@@ -583,6 +676,7 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       }
       foto = await subirAImgbb(buf, 6000)
     } catch (err: any) {
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'foto_producto', estado: 'error', error: true })
       await registrarActividadWhatsapp(m.id, { estado: 'error', error: String(err?.message || err).slice(0, 300) })
       await registrarEstadoBot({ ultimoErrorProceso: { at: new Date().toISOString(), de, texto: `Foto: ${err?.message || 'error'}` } })
       return enviarTexto(de, `No pude guardar la foto: ${err?.message || 'error'}. Probá de nuevo.`)
@@ -608,11 +702,20 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return pedirConfirmacion({ tipo: 'crear', datos }, resumen)
   }
 
-  if (!texto) return enviarTexto(de, ayuda(ciudadId, admin))
-  if (/^(hola|buenas|ayuda|help|menu|menú|\?)\b/i.test(texto)) return enviarTexto(de, ayuda(ciudadId, admin))
+  if (!texto) {
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'ayuda', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+    return enviarTexto(de, ayuda(ciudadId, admin))
+  }
+  if (/^(hola|buenas|ayuda|help|menu|menú|\?)\b/i.test(texto)) {
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'ayuda', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+    return enviarTexto(de, ayuda(ciudadId, admin))
+  }
 
   const productos = await productosDe(tienda.id)
-  if (/^(lista|mis productos|productos|ver productos)\b/i.test(texto)) return enviarTexto(de, listaProductos(tienda, productos, ciudadId))
+  if (/^(lista|mis productos|productos|ver productos)\b/i.test(texto)) {
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'lista', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+    return enviarTexto(de, listaProductos(tienda, productos, ciudadId))
+  }
 
   // Solo un número con un producto nuevo pendiente = su precio (sin gastar IA).
   if (pendiente?.tipo === 'crear' && /^\s*(bs\.?|ars|\$)?\s*\d[\d.,]*\s*(bs|ars|pesos|\$)?\s*$/i.test(texto)) {
@@ -626,20 +729,30 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
   const consultar = async () => {
     const datos = await datosDeTienda(tienda!, productos, ciudadId)
     const respuesta = await responderConsulta(texto, datos, ciudadId)
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'consulta', estado: respuesta ? 'respondido' : 'error', error: !respuesta, tiendaId: tienda!.id, tiendaNombre: tienda!.nombreNegocio || null })
     return enviarTexto(de, respuesta || 'Ahora no puedo armar la respuesta (la IA no responde). Probá en un rato.')
   }
   if (/^(resumen|reporte|informe|estad[ií]sticas|c[oó]mo (me )?(fue|va)|c[oó]mo vamos|ventas|mis ventas|pedidos|mis pedidos)\b/i.test(texto)) return consultar()
   const r = await interpretar(texto, productos, pendiente, ciudadId)
   if (r.accion === 'consulta') return consultar()
-  if (r.accion === 'ayuda') return enviarTexto(de, ayuda(ciudadId, admin))
-  if (r.accion === 'listar') return enviarTexto(de, listaProductos(tienda, productos, ciudadId))
+  if (r.accion === 'ayuda') {
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'ayuda', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+    return enviarTexto(de, ayuda(ciudadId, admin))
+  }
+  if (r.accion === 'listar') {
+    await registrarEventoAgenteVendedor(m.id, { tipo: 'lista', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+    return enviarTexto(de, listaProductos(tienda, productos, ciudadId))
+  }
   if (r.accion === 'corregir' && pendiente?.tipo === 'crear') {
     const datos = { ...pendiente.datos, ...Object.fromEntries(Object.entries(r.cambios).filter(([, x]) => x !== undefined)) } as Nuevo
-    return pedirConfirmacion({ tipo: 'crear', datos }, `Corregido:\n\n${resumenNuevo(datos, ciudadId, etiquetaRubro(datos.rubro))}`)
+    return pedirConfirmacion({ tipo: 'crear', datos, auditoriaId: pendiente.auditoriaId }, `Corregido:\n\n${resumenNuevo(datos, ciudadId, etiquetaRubro(datos.rubro))}`)
   }
   if (r.accion === 'modificar') {
     const p = productos.find((x) => x.id === r.productoId)!
-    if (!Object.keys(r.cambios).length) return enviarTexto(de, `¿Qué querés cambiar de *${p.nombre}*? Ej: _precio ${p.nombre.toLowerCase()} 14000_`)
+    if (!Object.keys(r.cambios).length) {
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'modificar_producto', estado: 'respondido', accion: 'modificar_producto', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+      return enviarTexto(de, `¿Qué querés cambiar de *${p.nombre}*? Ej: _precio ${p.nombre.toLowerCase()} 14000_`)
+    }
     return pedirConfirmacion({ tipo: 'modificar', productoId: p.id, nombre: p.nombre, cambios: r.cambios }, `✏️ *${p.nombre}*\n${resumenCambios(p, r.cambios, ciudadId)}`)
   }
   if (r.accion === 'crear') {
@@ -658,9 +771,13 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       imagenUrl: '',
       thumbUrl: '',
     }
-    if (!datos.nombre) return enviarTexto(de, ayuda(ciudadId, admin))
+    if (!datos.nombre) {
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'ayuda', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
+      return enviarTexto(de, ayuda(ciudadId, admin))
+    }
     return pedirConfirmacion({ tipo: 'crear', datos }, `Producto nuevo (sin foto: ${v(ciudadId, 'mándala', 'mandala')} después y lo cargamos de nuevo con foto, o agregala en la web):\n\n${resumenNuevo(datos, ciudadId, etiquetaRubro(datos.rubro))}`)
   }
+  await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'respondido', tiendaId: tienda.id, tiendaNombre: tienda.nombreNegocio || null })
   return enviarTexto(de, (r.accion === 'otro' && r.respuesta) || ayuda(ciudadId, admin))
 }
 

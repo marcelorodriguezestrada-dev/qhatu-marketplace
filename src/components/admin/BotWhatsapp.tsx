@@ -15,6 +15,30 @@ type ActividadWhatsapp = {
   error?: string
 }
 
+type ReporteAgente = {
+  periodoDias: number
+  limiteMuestra: number
+  muestraLimitada: boolean
+  totalMensajes: number
+  tiendasActivas: number
+  consultas: number
+  fotosProducto: number
+  propuestas: number
+  aprobadas: number
+  rechazadas: number
+  ejecutadas: number
+  errores: number
+  eventos: {
+    id: string
+    createdAt?: string | null
+    actor?: string | null
+    tipo: string
+    estado: string
+    accion?: string | null
+    tiendaNombre?: string | null
+  }[]
+}
+
 // Admin → Productos: estado, diagnóstico y pasos para conectar el bot de WhatsApp
 // (src/lib/whatsappBot.ts) con la API oficial de Meta.
 const VARIABLES = [
@@ -33,6 +57,7 @@ export default function BotWhatsapp({ password }: { password: string }) {
   const [estado, setEstado] = useState<Record<string, any>>({})
   const [admins, setAdmins] = useState<string[]>([])
   const [actividad, setActividad] = useState<ActividadWhatsapp[]>([])
+  const [reporteAgente, setReporteAgente] = useState<ReporteAgente | null>(null)
   const [errorCarga, setErrorCarga] = useState('')
   const [abierto, setAbierto] = useState(false)
   const [copiado, setCopiado] = useState(false)
@@ -47,6 +72,7 @@ export default function BotWhatsapp({ password }: { password: string }) {
       setEstado(d.estado || {})
       setAdmins(Array.isArray(d.admins) ? d.admins : [])
       setActividad(Array.isArray(d.actividad) ? d.actividad : [])
+      setReporteAgente(d.reporteAgente || null)
       setErrorCarga('')
     } catch (err) {
       setErrorCarga(err instanceof Error ? err.message : 'No se pudo cargar el estado de WhatsApp.')
@@ -78,6 +104,35 @@ export default function BotWhatsapp({ password }: { password: string }) {
     cancelado: 'Cancelado',
     producto_creado: 'Producto creado',
   }
+  const tipoEvento: Record<string, string> = {
+    mensaje: 'Mensaje',
+    consulta: 'Consulta de tienda',
+    lista: 'Lista de productos',
+    ayuda: 'Ayuda',
+    foto_producto: 'Foto de producto',
+    crear_producto: 'Crear producto',
+    modificar_producto: 'Modificar producto',
+    alta_vendedor: 'Alta de vendedor',
+    correccion: 'Corrección',
+    otro: 'Otra interacción',
+  }
+  const estadoEvento: Record<string, string> = {
+    recibido: 'Recibido',
+    respondido: 'Respondido',
+    propuesta: 'Esperando aprobación',
+    aprobado: 'Aprobado',
+    rechazado: 'Rechazado',
+    ejecutado: 'Ejecutado',
+    error: 'Error',
+    sin_tienda: 'Sin tienda asociada',
+  }
+  const accionEvento: Record<string, string> = {
+    crear_producto: 'Crear producto',
+    modificar_producto: 'Modificar producto',
+    alta_vendedor: 'Crear tienda',
+    seleccionar_tienda: 'Seleccionar tienda',
+  }
+  const porcentaje = (parte: number, total: number) => total ? `${Math.round((parte / total) * 100)}%` : '—'
 
   const listo = vars && VARIABLES.filter((v) => v.obligatoria).every((v) => vars[v.id])
   return (
@@ -156,6 +211,69 @@ export default function BotWhatsapp({ password }: { password: string }) {
               </table>
             </div>
             : <p className="text-inksoft">Las fotos nuevas y los productos que ya se cargaron por WhatsApp aparecerán acá.</p>}
+        </section>
+      )}
+
+      {vars && reporteAgente && (
+        <section className="bg-panelalt rounded-lg p-3 mt-3 font-body text-[12px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <h2 className="font-semibold text-ink">📊 Reporte del asistente de vendedores · últimos {reporteAgente.periodoDias} días</h2>
+            <button type="button" onClick={cargar} className="font-body text-[11px] text-teal underline bg-transparent border-none">Actualizar reporte</button>
+          </div>
+          <p className="text-inksoft mb-3">
+            Métricas basadas en mensajes procesados por el bot de WhatsApp. No se guarda el texto del mensaje ni el teléfono en esta auditoría.
+            {reporteAgente.muestraLimitada ? ` La consulta alcanzó el límite de ${reporteAgente.limiteMuestra} eventos; los totales pueden estar incompletos.` : ''}
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
+            {[
+              ['Mensajes procesados', reporteAgente.totalMensajes],
+              ['Tiendas con actividad', reporteAgente.tiendasActivas],
+              ['Consultas de tienda', reporteAgente.consultas],
+              ['Fotos recibidas', reporteAgente.fotosProducto],
+              ['Propuestas de cambio', reporteAgente.propuestas],
+              ['Aprobadas', `${reporteAgente.aprobadas} (${porcentaje(reporteAgente.aprobadas, reporteAgente.propuestas)})`],
+              ['Rechazadas', `${reporteAgente.rechazadas} (${porcentaje(reporteAgente.rechazadas, reporteAgente.propuestas)})`],
+              ['Acciones ejecutadas', reporteAgente.ejecutadas],
+              ['Errores registrados', reporteAgente.errores],
+            ].map(([label, valor]) => (
+              <div key={String(label)} className="rounded-lg border border-line bg-panel p-2.5">
+                <div className="text-inksoft">{label}</div>
+                <div className="font-display text-lg font-bold text-ink">{valor}</div>
+              </div>
+            ))}
+          </div>
+
+          <h3 className="font-semibold text-ink mb-1">Actividad reciente auditada</h3>
+          {reporteAgente.eventos.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left">
+                <thead>
+                  <tr className="text-inksoft border-b border-line">
+                    <th className="py-1 pr-3">Fecha</th>
+                    <th className="py-1 pr-3">Tipo</th>
+                    <th className="py-1 pr-3">Acción</th>
+                    <th className="py-1 pr-3">Estado</th>
+                    <th className="py-1 pr-3">Tienda</th>
+                    <th className="py-1 pr-3">Actor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {reporteAgente.eventos.map((evento) => (
+                    <tr key={evento.id} className="border-b border-line/60 align-top">
+                      <td className="py-1.5 pr-3 whitespace-nowrap">{cuando(evento.createdAt)}</td>
+                      <td className="py-1.5 pr-3">{tipoEvento[evento.tipo] || evento.tipo}</td>
+                      <td className="py-1.5 pr-3">{accionEvento[evento.accion || ''] || evento.accion || '—'}</td>
+                      <td className="py-1.5 pr-3">{estadoEvento[evento.estado] || evento.estado}</td>
+                      <td className="py-1.5 pr-3">{evento.tiendaNombre || '—'}</td>
+                      <td className="py-1.5 pr-3">{evento.actor === 'admin' ? 'Admin' : evento.actor === 'vendedor' ? 'Vendedor' : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-inksoft">Todavía no hay eventos auditados. El reporte se empieza a llenar con los próximos mensajes recibidos.</p>
+          )}
         </section>
       )}
 

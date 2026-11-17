@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { firmaValida, registrarEstadoBot, whatsappConfigurado } from '@/lib/whatsappApi'
 import { procesarMensaje, type MensajeWhatsapp } from '@/lib/whatsappBot'
+import { registrarEventoAgenteVendedor } from '@/lib/agenteVendedorAudit'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
       await procesarMensaje(m)
     } catch (err) {
       console.error('whatsapp: procesarMensaje', err)
+      await registrarEventoAgenteVendedor(m.id, { estado: 'error', error: true })
       await registrarEstadoBot({ ultimoErrorProceso: { at: new Date().toISOString(), de: m.from, texto: String((err as any)?.message || err).slice(0, 400) } })
     }
   }
