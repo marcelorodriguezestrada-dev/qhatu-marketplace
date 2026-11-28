@@ -147,7 +147,13 @@ async function crearPublicidadYEstrategia(
   ciudadId: string,
   admin: boolean,
 ): Promise<string> {
-  if (admin) {
+  if (/\b(reporte|rendimiento|resultados|como fue|cómo fue)\b/i.test(texto)) {
+    if (!tienda) return 'Primero elegí una tienda para consultar su reporte.'
+    return reportePublicaciones(tienda.id)
+  }
+
+  const pideCampanaPlataforma = admin && /\b(lanzamiento|plataforma|marketplace|clasi click|vendedores|profesionales)\b/i.test(texto)
+  if (pideCampanaPlataforma) {
     const cfg = await leerConfigLanzamiento()
     const desde = diaBolivia()
     const dias = /\b(semana|7 dias|7 días)\b/i.test(texto) ? 7 : 7
@@ -176,10 +182,6 @@ async function crearPublicidadYEstrategia(
     ].join('\n')
   }
 
-  if (/\b(reporte|rendimiento|resultados|como fue|cómo fue)\b/i.test(texto)) {
-    return reportePublicaciones(tienda!.id)
-  }
-
   const desde30 = diaBolivia(new Date(Date.now() - 29 * 86_400_000))
   const dias = await leerDiasUsuario(tienda!.id, desde30).catch(() => [])
   const interes = new Map<string, { vistas: number; carrito: number }>()
@@ -206,6 +208,12 @@ async function crearPublicidadYEstrategia(
       const ib = interes.get(b.id) || { vistas: 0, carrito: 0 }
       const urgenciaA = Number(a.stock === 0 || (typeof a.stock === 'number' && a.stock <= 3))
       const urgenciaB = Number(b.stock === 0 || (typeof b.stock === 'number' && b.stock <= 3))
+      if (/\bmas vistos|más vistos|mas mirados|más mirados|visitas\w*\b/i.test(texto)) {
+        return (ib.vistas + ib.carrito * 2) - (ia.vistas + ia.carrito * 2)
+      }
+      if (/\bstock|liquid|ultimas unidades|últimas unidades\w*\b/i.test(texto)) {
+        return urgenciaB - urgenciaA || ib.vistas - ia.vistas
+      }
       return (ib.vistas + ib.carrito * 3 + urgenciaB * 100) - (ia.vistas + ia.carrito * 3 + urgenciaA * 100)
     })
     .slice(0, 5)
@@ -248,7 +256,7 @@ async function crearPublicidadYEstrategia(
     `- ${p.nombre} | Precio ${p.precio}${p.precioOriginal ? ` (antes ${p.precioOriginal})` : ''}${p.stock != null ? ` | Stock ${p.stock}` : ''} | Link ${SITE_URL}/producto/${p.id}?c=${campanaId}&utm_source=${red}&utm_medium=social&utm_campaign=${campanaId}`
   ).join('\n')
   let copy = await textoMarketingIA(
-    `Tienda: ${tienda?.nombreNegocio || 'Clasi Click'}\n${datos}`,
+    `Tienda: ${tienda?.nombreNegocio || 'Clasi Click'}\nObjetivo pedido: ${texto.slice(0, 300)}\n${datos}`,
     red,
     tono,
     ciudadId,
@@ -267,14 +275,16 @@ async function crearPublicidadYEstrategia(
   const sugerenciaEvento = evento
     ? `\n🎉 Próximo evento: *${evento.emoji} ${evento.nombre}* en ${evento.faltan === 0 ? 'hoy' : `${evento.faltan} días`} (${evento.fecha}).\nIdeas recomendadas: ${evento.idea || 'productos relacionados con la ocasión'}`
     : ''
+  const productoPrincipal = elegidos[0]?.nombre || 'tu producto principal'
+  const otrosProductos = elegidos.slice(1, 4).map((p) => p.nombre).join(', ')
   const calendario = [
-    `• Día 1 · ${red}: publicar el producto principal con su precio y link.`,
-    '• Día 2 · WhatsApp: estados con una oferta o novedad real.',
-    '• Día 3 · Facebook: repetir en grupos con foto y llamada a la acción.',
-    '• Día 4 · Instagram/TikTok: Reel corto mostrando el producto.',
-    '• Día 5 · Instagram: carrusel con los 3 productos más interesantes.',
-    '• Día 6 · Facebook/WhatsApp: recordatorio y disponibilidad.',
-    '• Día 7 · Todas las redes: publicación de productos vistos o vendidos.',
+    `• Día 1 · ${red}: presentar *${productoPrincipal}* con precio, beneficio y link rastreado.`,
+    `• Día 2 · WhatsApp: estado con *${productoPrincipal}* y una llamada directa para consultar.`,
+    `• Día 3 · Facebook: repetir en grupos usando foto y destacar ${motivoVisitas.split('\n')[0] || 'su actividad reciente'}.`,
+    `• Día 4 · ${red}: Reel o video corto mostrando ${productoPrincipal} en uso.`,
+    `• Día 5 · Instagram/Facebook: carrusel con ${otrosProductos || productoPrincipal}.`,
+    `• Día 6 · WhatsApp: recordatorio de disponibilidad o oferta real para ${productoPrincipal}.`,
+    '• Día 7 · Todas las redes: publicar el reporte rápido, testimonios o preguntas frecuentes.',
   ].join('\n')
 
   return [
