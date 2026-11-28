@@ -1,4 +1,4 @@
-import { getDb } from '@/lib/firebaseAdmin'
+import { getDb, getAuthAdmin } from '@/lib/firebaseAdmin'
 import { buscarCiudad, ciudadDe } from '@/data/ciudades'
 import { cargarCiudadesServidor } from '@/lib/ciudadesServer'
 import { construirArbolCategoriasProductos } from '@/lib/categoriasProductosServer'
@@ -14,6 +14,8 @@ import { achicarParaIA, bajarMedia, enviarBotones, enviarImagen, recortarFoto, e
 import { fondoBlanco } from '@/lib/fondoBlancoIA'
 import { crearUsuarioAdmin, ErrorAlta } from '@/lib/crearUsuarioAdmin'
 import { registrarEventoAgenteVendedor } from '@/lib/agenteVendedorAudit'
+import { orquestarSolicitud } from '@/lib/agenteOrquestador'
+import { diaBolivia, fechaLegibleBolivia } from '@/lib/fechaBolivia'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -54,6 +56,50 @@ const sesionRef = (numero: string) => db().collection('whatsappSesiones').doc(nu
 
 async function leerSesion(numero: string): Promise<Sesion> {
   return ((await sesionRef(numero).get()).data() || {}) as Sesion
+}
+
+async function usuariosDePlataforma(texto: string): Promise<string> {
+  const usuarios: Array<{
+    creationTime?: string
+    lastSignInTime?: string
+  }> = []
+
+  let pageToken: string | undefined
+  do {
+    const pagina = await getAuthAdmin().listUsers(1000, pageToken)
+    usuarios.push(...pagina.users.map((u) => ({
+      creationTime: u.metadata.creationTime,
+      lastSignInTime: u.metadata.lastSignInTime,
+    })))
+    pageToken = pagina.pageToken
+  } while (pageToken)
+
+  const hoy = diaBolivia()
+  const desde7 = diaBolivia(new Date(Date.now() - 7 * 86_400_000))
+  const desde30 = diaBolivia(new Date(Date.now() - 30 * 86_400_000))
+  const creadosHoy = usuarios.filter((u) => u.creationTime && diaBolivia(u.creationTime) === hoy).length
+  const activosHoy = usuarios.filter((u) => u.lastSignInTime && diaBolivia(u.lastSignInTime) === hoy).length
+  const creados7 = usuarios.filter((u) => u.creationTime && diaBolivia(u.creationTime) >= desde7).length
+  const creados30 = usuarios.filter((u) => u.creationTime && diaBolivia(u.creationTime) >= desde30).length
+
+  const pideHoy = /\b(hoy|dia de hoy|día de hoy)\b/i.test(texto)
+  const pideSemana = /\b(semana|7 dias|7 días)\b/i.test(texto)
+  const pideMes = /\b(mes|30 dias|30 días)\b/i.test(texto)
+
+  if (pideHoy) {
+    return [
+      `👥 *Usuarios al ${fechaLegibleBolivia(new Date()).slice(0, 10)}*`,
+      `• Registrados hoy: *${creadosHoy}*`,
+      `• Con ingreso hoy: *${activosHoy}*`,
+    ].join('\n')
+  }
+  if (pideSemana) {
+    return `👥 Usuarios registrados en los últimos 7 días: *${creados7}* (total histórico: *${usuarios.length}*).`
+  }
+  if (pideMes) {
+    return `👥 Usuarios registrados en los últimos 30 días: *${creados30}* (total histórico: *${usuarios.length}*).`
+  }
+  return `👥 Hay *${usuarios.length}* usuarios registrados en total.\n• Registrados hoy: *${creadosHoy}*\n• Con ingreso hoy: *${activosHoy}*`
 }
 async function guardarSesion(numero: string, s: Partial<Sesion>) {
   await sesionRef(numero).set({ ...s, updatedAt: new Date().toISOString() }, { merge: true })
@@ -717,6 +763,36 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return enviarTexto(de, listaProductos(tienda, productos, ciudadId))
   }
 
+  const ruta = orquestarSolicitud({
+    texto,
+    esAdmin: admin,
+    tienePendiente: !!pendiente,
+    pendienteTipo: pendiente?.tipo,
+  })
+  await registrarEventoAgenteVendedor(m.id, {
+    tipo: ruta.agente === 'catalogo' ? 'crear_producto'
+      : ruta.agente === 'inventario' ? 'modificar_producto'
+      : ruta.agente === 'consultas' ? 'consulta'
+      : ruta.agente === 'administracion' ? 'otro'
+      : ruta.agente === 'tienda' ? 'otro'
+      : 'otro',
+    estado: 'respondido',
+    accion: `orquestador:${ruta.agente}:${ruta.motivo}`,
+    tiendaId: tienda.id,
+    tiendaNombre: tienda.nombreNegocio || null,
+  })
+
+  if (ruta.agente === 'administracion') {
+    try {
+      const respuesta = await usuariosDePlataforma(texto)
+      return enviarTexto(de, respuesta)
+    } catch (err) {
+      console.error('whatsapp: usuariosDePlataforma', err)
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'error', error: true })
+      return enviarTexto(de, 'No pude consultar la cantidad de usuarios ahora. Probá de nuevo en un momento.')
+    }
+  }
+
   // Solo un número con un producto nuevo pendiente = su precio (sin gastar IA).
   if (pendiente?.tipo === 'crear' && /^\s*(bs\.?|ars|\$)?\s*\d[\d.,]*\s*(bs|ars|pesos|\$)?\s*$/i.test(texto)) {
     const precio = numero(texto.replace(/[^\d.,]/g, ''))
@@ -733,6 +809,7 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return enviarTexto(de, respuesta || 'Ahora no puedo armar la respuesta (la IA no responde). Probá en un rato.')
   }
   if (/^(resumen|reporte|informe|estad[ií]sticas|c[oó]mo (me )?(fue|va)|c[oó]mo vamos|ventas|mis ventas|pedidos|mis pedidos)\b/i.test(texto)) return consultar()
+  if (ruta.agente === 'consultas') return consultar()
   const r = await interpretar(texto, productos, pendiente, ciudadId)
   if (r.accion === 'consulta') return consultar()
   if (r.accion === 'ayuda') {
