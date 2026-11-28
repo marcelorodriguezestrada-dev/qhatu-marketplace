@@ -18,6 +18,76 @@ export type RutaOrquestada = {
   motivo: string
 }
 
+export type DefinicionAgente = {
+  id: string
+  nombre: string
+  tipo: 'orquestador' | 'subagente'
+  hace: string
+}
+
+export const INVENTARIO_AGENTES: DefinicionAgente[] = [
+  {
+    id: 'gerente_general',
+    nombre: 'Agente Orquestador',
+    tipo: 'orquestador',
+    hace: 'Recibe el mensaje, clasifica la intención y dirige el trabajo al subagente adecuado.',
+  },
+  {
+    id: 'catalogo',
+    nombre: 'Subagente de Catálogo',
+    tipo: 'subagente',
+    hace: 'Corrige datos de productos pendientes y genera propuestas de creación.',
+  },
+  {
+    id: 'inventario',
+    nombre: 'Subagente de Inventario',
+    tipo: 'subagente',
+    hace: 'Crea, modifica, oculta, publica y lista productos.',
+  },
+  {
+    id: 'consultas',
+    nombre: 'Subagente de Consultas',
+    tipo: 'subagente',
+    hace: 'Responde preguntas sobre ventas, pedidos, stock, actividad y publicaciones.',
+  },
+  {
+    id: 'administracion',
+    nombre: 'Subagente de Administración',
+    tipo: 'subagente',
+    hace: 'Consulta métricas globales, usuarios registrados y información sensible de la plataforma.',
+  },
+  {
+    id: 'tienda',
+    nombre: 'Subagente de Tiendas',
+    tipo: 'subagente',
+    hace: 'Gestiona ayuda, selección y alta de tiendas y usuarios.',
+  },
+  {
+    id: 'general',
+    nombre: 'Subagente General',
+    tipo: 'subagente',
+    hace: 'Interpreta mensajes ambiguos que no encajan claramente en una especialidad.',
+  },
+]
+
+export function describirAgentes(): string {
+  const subagentes = INVENTARIO_AGENTES.filter((agente) => agente.tipo === 'subagente')
+  const filas = subagentes.map((agente, indice) =>
+    `${indice + 1}. *${agente.nombre}:* ${agente.hace}`
+  )
+  return [
+    `🤖 Hay *${INVENTARIO_AGENTES.length} agentes activos* en el flujo de WhatsApp: 1 orquestador y ${subagentes.length} subagentes.`,
+    '',
+    '*Gerente General:*',
+    '• Recibe y valida cada solicitud.',
+    '• Elige el subagente correcto.',
+    '• Coordina las respuestas y mantiene el punto de aprobación humana.',
+    '',
+    '*Subagentes:*',
+    ...filas,
+  ].join('\n')
+}
+
 const normalizar = (texto: string) =>
   texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim()
 
@@ -36,6 +106,10 @@ export function orquestarSolicitud(solicitud: SolicitudOrquestada): RutaOrquesta
 
   if (/^(resumen|reporte|informe|estadisticas|como (me )?(fue|va)|como vamos|ventas|mis ventas|pedidos|mis pedidos)\b/.test(texto)) {
     return { agente: 'consultas', motivo: 'analitica_tienda' }
+  }
+
+  if (solicitud.esAdmin && /\b(agentes|subagentes|orquestador|que hacen|qué hacen|cuantos agentes|cuántos agentes)\b/.test(texto)) {
+    return { agente: 'administracion', motivo: 'inventario_agentes' }
   }
 
   if (solicitud.esAdmin && /\b(usuarios|cuentas|registrados|iniciaron sesion|ingresaron|entraron)\b/.test(texto)) {

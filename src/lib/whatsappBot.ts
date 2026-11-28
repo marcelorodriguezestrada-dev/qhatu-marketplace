@@ -14,7 +14,7 @@ import { achicarParaIA, bajarMedia, enviarBotones, enviarImagen, recortarFoto, e
 import { fondoBlanco } from '@/lib/fondoBlancoIA'
 import { crearUsuarioAdmin, ErrorAlta } from '@/lib/crearUsuarioAdmin'
 import { registrarEventoAgenteVendedor } from '@/lib/agenteVendedorAudit'
-import { orquestarSolicitud } from '@/lib/agenteOrquestador'
+import { describirAgentes, orquestarSolicitud } from '@/lib/agenteOrquestador'
 import { diaBolivia, fechaLegibleBolivia } from '@/lib/fechaBolivia'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
@@ -784,6 +784,9 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
 
   if (ruta.agente === 'administracion') {
     try {
+      if (ruta.motivo === 'inventario_agentes') {
+        return enviarTexto(de, describirAgentes())
+      }
       const respuesta = await usuariosDePlataforma(texto)
       return enviarTexto(de, respuesta)
     } catch (err) {
