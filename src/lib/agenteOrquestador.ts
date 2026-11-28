@@ -123,7 +123,7 @@ export function orquestarSolicitud(solicitud: SolicitudOrquestada): RutaOrquesta
     return { agente: 'administracion', motivo: 'usuarios_plataforma' }
   }
 
-  if (/\b(publicidad|publicar|publicaciones|estrategia|campana|campaña|redes sociales|facebook|instagram|tiktok|whatsapp|copy|caption|hashtags)\b/.test(texto)) {
+  if (/\b(publicidad|publicar|publicaciones|estrategia|campana|campaña|redes sociales|facebook|instagram|tiktok|whatsapp|copy|caption|hashtags|reporte|rendimiento|resultados)\b/.test(texto)) {
     return { agente: 'marketing', motivo: 'crear_publicidad_estrategia' }
   }
 

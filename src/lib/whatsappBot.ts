@@ -18,6 +18,9 @@ import { describirAgentes, orquestarSolicitud } from '@/lib/agenteOrquestador'
 import { diaBolivia, fechaLegibleBolivia } from '@/lib/fechaBolivia'
 import { calendarioIA, leerConfigLanzamiento } from '@/lib/lanzamientoServer'
 import { calendarioPlantilla } from '@/lib/lanzamiento'
+import { codigoCampana } from '@/lib/campanas'
+import { leerDiasUsuario } from '@/lib/estadisticasUsuario'
+import { proximasFechas, type FechaAdmin } from '@/lib/fechasEspeciales'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -104,6 +107,39 @@ async function usuariosDePlataforma(texto: string): Promise<string> {
   return `👥 Hay *${usuarios.length}* usuarios registrados en total.\n• Registrados hoy: *${creadosHoy}*\n• Con ingreso hoy: *${activosHoy}*`
 }
 
+async function reportePublicaciones(tiendaId: string): Promise<string> {
+  const snap = await db().collection('campanas').where('vendedorId', '==', tiendaId).get()
+  const publicaciones = snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as any) }))
+    .filter((p) => p.estado === 'publicada')
+    .sort((a, b) => String(b.publicadaAt || b.createdAt || '').localeCompare(String(a.publicadaAt || a.createdAt || '')))
+  if (!publicaciones.length) {
+    return '📊 Todavía no hay publicaciones rastreadas.\nCuando compartas una con el link generado por WhatsApp, acá veremos visitas, pedidos y ventas.'
+  }
+  const mejor = [...publicaciones].sort((a, b) =>
+    (b.pedidos || 0) - (a.pedidos || 0) ||
+    (b.visitas || 0) - (a.visitas || 0)
+  )[0]
+  const visitas = publicaciones.reduce((n, p) => n + Number(p.visitas || 0), 0)
+  const pedidos = publicaciones.reduce((n, p) => n + Number(p.pedidos || 0), 0)
+  const ventas = publicaciones.reduce((n, p) => n + Number(p.ventasBs || 0), 0)
+  const recientes = publicaciones.slice(0, 5).map((p) =>
+    `• ${p.nombre || p.canal || 'Publicación'}: ${p.visitas || 0} visitas, ${p.pedidos || 0} pedidos`
+  ).join('\n')
+  const plata = formatoMoneda(Math.round(ventas * 100) / 100, paisDeCiudad(ciudadDe(await db().collection('vendedores').doc(tiendaId).get().then((d) => d.data() as any))))
+  return [
+    '📊 *Reporte de publicaciones*',
+    `• Visitas totales: *${visitas}*`,
+    `• Pedidos atribuidos: *${pedidos}*`,
+    `• Ventas atribuidas: *${plata}*`,
+    '',
+    'Recientes:',
+    recientes,
+    '',
+    `🏆 Mejor publicación: *${mejor.nombre || mejor.canal || 'Sin nombre'}* (${mejor.visitas || 0} visitas, ${mejor.pedidos || 0} pedidos).`,
+  ].join('\n')
+}
+
 async function crearPublicidadYEstrategia(
   texto: string,
   tienda: Tienda | null,
@@ -140,9 +176,38 @@ async function crearPublicidadYEstrategia(
     ].join('\n')
   }
 
+  if (/\b(reporte|rendimiento|resultados|como fue|cómo fue)\b/i.test(texto)) {
+    return reportePublicaciones(tienda!.id)
+  }
+
+  const desde30 = diaBolivia(new Date(Date.now() - 29 * 86_400_000))
+  const dias = await leerDiasUsuario(tienda!.id, desde30).catch(() => [])
+  const interes = new Map<string, { vistas: number; carrito: number }>()
+  for (const dia of dias) {
+    for (const [clave, x] of Object.entries(dia.items)) {
+      if (!clave.startsWith('p_')) continue
+      const id = clave.slice(2)
+      const actual = interes.get(id) || { vistas: 0, carrito: 0 }
+      actual.vistas += Number(x?.vistas || 0)
+      actual.carrito += Number(x?.carrito || 0)
+      interes.set(id, actual)
+    }
+  }
+
+  const extrasSnap = await db().collection('fechasMarketing').get().catch(() => null)
+  const extras = (extrasSnap?.docs || []).map((d) => ({ id: d.id, ...(d.data() as any) })) as FechaAdmin[]
+  const ciudad = buscarCiudad(ciudadId)
+  const fechas = proximasFechas(ciudad.pais, ciudadId, diaBolivia(), extras, 75)
+
   const elegidos = productos
     .filter((p) => p.estado !== 'rechazado' && p.estado !== 'oculto')
-    .sort((a, b) => (a.stock === 0 ? 1 : 0) - (b.stock === 0 ? 1 : 0))
+    .sort((a, b) => {
+      const ia = interes.get(a.id) || { vistas: 0, carrito: 0 }
+      const ib = interes.get(b.id) || { vistas: 0, carrito: 0 }
+      const urgenciaA = Number(a.stock === 0 || (typeof a.stock === 'number' && a.stock <= 3))
+      const urgenciaB = Number(b.stock === 0 || (typeof b.stock === 'number' && b.stock <= 3))
+      return (ib.vistas + ib.carrito * 3 + urgenciaB * 100) - (ia.vistas + ia.carrito * 3 + urgenciaA * 100)
+    })
     .slice(0, 5)
 
   if (!elegidos.length) {
@@ -157,15 +222,51 @@ async function crearPublicidadYEstrategia(
   const tono = /\b(oferta|urgente|descuento)\b/i.test(texto)
     ? 'de oferta, con urgencia sin inventar plazos'
     : 'cercano y amable'
+  const campanaId = codigoCampana(`${tienda?.nombreNegocio || 'tienda'} ${red} ${diaBolivia()}`)
+  const ahora = new Date().toISOString()
+  await db().collection('campanas').doc(campanaId).set({
+    nombre: `${tienda?.nombreNegocio || 'Mi tienda'} · ${red}`,
+    canal: red,
+    objetivo: 'compradores',
+    destino: `/producto/${elegidos[0].id}`,
+    ciudad: ciudadId,
+    activa: true,
+    origen: 'vendedor',
+    vendedorId: tienda!.id,
+    tiendaNombre: tienda?.nombreNegocio || '',
+    productoIds: elegidos.map((p) => p.id),
+    productos: elegidos.map((p) => ({ id: p.id, nombre: p.nombre, precio: p.precio })),
+    estado: 'borrador',
+    texto: '',
+    visitas: 0,
+    pedidos: 0,
+    ventasBs: 0,
+    createdAt: ahora,
+    updatedAt: ahora,
+  }, { merge: true })
   const datos = elegidos.map((p) =>
-    `- ${p.nombre} | Precio ${p.precio}${p.precioOriginal ? ` (antes ${p.precioOriginal})` : ''}${p.stock != null ? ` | Stock ${p.stock}` : ''} | Link ${SITE_URL}/producto/${p.id}?ref=${red}`
+    `- ${p.nombre} | Precio ${p.precio}${p.precioOriginal ? ` (antes ${p.precioOriginal})` : ''}${p.stock != null ? ` | Stock ${p.stock}` : ''} | Link ${SITE_URL}/producto/${p.id}?c=${campanaId}&utm_source=${red}&utm_medium=social&utm_campaign=${campanaId}`
   ).join('\n')
-  const copy = await textoMarketingIA(
+  let copy = await textoMarketingIA(
     `Tienda: ${tienda?.nombreNegocio || 'Clasi Click'}\n${datos}`,
     red,
     tono,
     ciudadId,
   )
+  if (!copy || !copy.includes(`c=${campanaId}`)) {
+    copy = elegidos.map((p) =>
+      `✨ ${p.nombre} — ${p.precio}${p.precioOriginal ? ` (antes ${p.precioOriginal})` : ''}\n👉 ${SITE_URL}/producto/${p.id}?c=${campanaId}&utm_source=${red}&utm_medium=social&utm_campaign=${campanaId}`
+    ).join('\n\n')
+  }
+  await db().collection('campanas').doc(campanaId).set({ texto: copy, updatedAt: new Date().toISOString() }, { merge: true })
+  const evento = fechas[0]
+  const motivoVisitas = elegidos.map((p) => {
+    const n = interes.get(p.id) || { vistas: 0, carrito: 0 }
+    return `${p.nombre}: ${n.vistas} vistas y ${n.carrito} al carrito`
+  }).slice(0, 3).join('\n')
+  const sugerenciaEvento = evento
+    ? `\n🎉 Próximo evento: *${evento.emoji} ${evento.nombre}* en ${evento.faltan === 0 ? 'hoy' : `${evento.faltan} días`} (${evento.fecha}).\nIdeas recomendadas: ${evento.idea || 'productos relacionados con la ocasión'}`
+    : ''
   const calendario = [
     `• Día 1 · ${red}: publicar el producto principal con su precio y link.`,
     '• Día 2 · WhatsApp: estados con una oferta o novedad real.',
@@ -179,7 +280,13 @@ async function crearPublicidadYEstrategia(
   return [
     '📣 *Publicidad lista para copiar*',
     '',
-    copy || elegidos.map((p) => `✨ ${p.nombre} — ${p.precio}\n👉 ${SITE_URL}/producto/${p.id}?ref=${red}`).join('\n\n'),
+    copy,
+    '',
+    `🔗 Campaña rastreable: *${campanaId}*`,
+    '',
+    '📈 *Productos elegidos por actividad*',
+    motivoVisitas,
+    sugerenciaEvento,
     '',
     '🎯 *Estrategia de 7 días*',
     calendario,
