@@ -359,6 +359,33 @@ async function buscarTienda(texto: string): Promise<Tienda | null> {
   return mejor && mejor.p >= 10 ? mejor.t : null
 }
 
+// Resuelve una tienda nombrada dentro de una instrucción del administrador.
+// Se usa para marketing y auditoría; nunca cambia la tienda seleccionada
+// de forma permanente en la sesión.
+async function resolverTiendaMencionada(texto: string): Promise<Tienda | null> {
+  const q = normal(texto)
+  if (!q) return null
+  const snap = await db().collection('vendedores').get()
+  const tiendas = snap.docs.map((d) => ({ id: d.id, ...(d.data() as any) })) as Tienda[]
+
+  const candidatos = tiendas.map((t) => {
+    const nombre = normal(t.nombreNegocio || '')
+    const email = normal(t.email || '')
+    let puntaje = 0
+    if (nombre && q === nombre) puntaje = 100
+    else if (nombre && q.includes(nombre)) puntaje = 80
+    else if (nombre) {
+      const palabras = nombre.split(' ').filter((p) => p.length >= 3)
+      puntaje = palabras.filter((p) => q.includes(p)).length * 25
+    }
+    if (email && q.includes(email)) puntaje = Math.max(puntaje, 90)
+    return { t, puntaje }
+  }).sort((a, b) => b.puntaje - a.puntaje)
+
+  const mejor = candidatos[0]
+  return mejor && mejor.puntaje >= 50 ? mejor.t : null
+}
+
 // ── IA: entiende el mensaje ──
 
 async function groqJSON(prompt: string, max = 1500): Promise<any | null> {
@@ -794,7 +821,7 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
     return enviarTexto(de, `Este número no está registrado en ninguna tienda de Clasi Click. Cargá tu WhatsApp en ${SITE_URL}/vender → Mi tienda, o pedile al administrador que te dé de alta.`)
   }
 
-  const ciudadId = ciudadDe(tienda)
+  let ciudadId = ciudadDe(tienda)
   const pendiente = sesion.pendiente || null
 
   // ✅ / ❌ de lo que estaba esperando.
@@ -1002,7 +1029,28 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
 
   if (ruta.agente === 'marketing') {
     try {
-      const respuesta = await crearPublicidadYEstrategia(texto, tienda, productos, ciudadId, admin)
+      let tiendaMarketing = tienda
+      let productosMarketing = productos
+
+      if (admin) {
+        const mencionada = await resolverTiendaMencionada(texto)
+        const textoPideOtraTienda = /\b(tienda|negocio)\b/i.test(texto) &&
+          !/\b(mi tienda|nuestra tienda|esta tienda|la tienda actual)\b/i.test(texto)
+        if (textoPideOtraTienda) {
+          if (!mencionada) {
+            return enviarTexto(de, 'No encontré la tienda mencionada. Escribí su nombre exacto, por ejemplo: *Zapatos María*.')
+          }
+          tiendaMarketing = mencionada
+          productosMarketing = await productosDe(mencionada.id)
+          ciudadId = ciudadDe(mencionada)
+        }
+      }
+
+      if (!productosMarketing.length) {
+        return enviarTexto(de, `La tienda *${tiendaMarketing.nombreNegocio || tiendaMarketing.email || 'mencionada'}* todavía no tiene productos publicados para hacer una campaña.`)
+      }
+
+      const respuesta = await crearPublicidadYEstrategia(texto, tiendaMarketing, productosMarketing, ciudadId, admin)
       await registrarEventoAgenteVendedor(m.id, {
         tipo: 'otro',
         estado: 'respondido',
