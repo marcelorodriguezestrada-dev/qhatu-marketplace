@@ -5,7 +5,7 @@ import { construirArbolCategoriasProductos } from '@/lib/categoriasProductosServ
 import { CATEGORIAS_PRODUCTOS_BASE } from '@/data/categoriasProductos'
 import { analizarFotoProducto, leerCapturaCatalogo, leerPrecio } from '@/lib/fotoProductoIA'
 import { etiquetasParaProducto } from '@/lib/etiquetasProducto'
-import { evaluarConIA } from '@/lib/moderacionIA'
+import { evaluarConIA, textoMarketingIA } from '@/lib/moderacionIA'
 import { formatoMoneda, paisDeCiudad } from '@/lib/mercado'
 import { guiaIdioma, v } from '@/lib/estiloRegional'
 import { SITE_URL } from '@/lib/sitio'
@@ -16,6 +16,8 @@ import { crearUsuarioAdmin, ErrorAlta } from '@/lib/crearUsuarioAdmin'
 import { registrarEventoAgenteVendedor } from '@/lib/agenteVendedorAudit'
 import { describirAgentes, orquestarSolicitud } from '@/lib/agenteOrquestador'
 import { diaBolivia, fechaLegibleBolivia } from '@/lib/fechaBolivia'
+import { calendarioIA, leerConfigLanzamiento } from '@/lib/lanzamientoServer'
+import { calendarioPlantilla } from '@/lib/lanzamiento'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -100,6 +102,90 @@ async function usuariosDePlataforma(texto: string): Promise<string> {
     return `👥 Usuarios registrados en los últimos 30 días: *${creados30}* (total histórico: *${usuarios.length}*).`
   }
   return `👥 Hay *${usuarios.length}* usuarios registrados en total.\n• Registrados hoy: *${creadosHoy}*\n• Con ingreso hoy: *${activosHoy}*`
+}
+
+async function crearPublicidadYEstrategia(
+  texto: string,
+  tienda: Tienda | null,
+  productos: Producto[],
+  ciudadId: string,
+  admin: boolean,
+): Promise<string> {
+  if (admin) {
+    const cfg = await leerConfigLanzamiento()
+    const desde = diaBolivia()
+    const dias = /\b(semana|7 dias|7 días)\b/i.test(texto) ? 7 : 7
+    const ia = await calendarioIA(cfg, desde, dias, texto)
+    const plan = ia?.length ? ia : calendarioPlantilla(cfg, desde, dias)
+
+    const primerDia = plan[0]
+    const copy = primerDia?.texto
+      ? String(primerDia.texto).replace(/\{LINK\}/g, `${SITE_URL}${primerDia.objetivo === 'vendedores' ? '/vender' : primerDia.objetivo === 'profesionales' ? '/publicar-servicio' : '/'}`)
+      : `Descubrí Clasi Click en ${buscarCiudad(cfg.ciudad).nombre}: productos locales, profesionales y anuncios en un solo lugar.\n\n${SITE_URL}\n\n#ClasiClick #${buscarCiudad(cfg.ciudad).nombre.replace(/\s+/g, '')}`
+
+    const calendario = plan
+      .slice(0, 7)
+      .map((p: any, i: number) => `• Día ${i + 1} · ${p.red || 'red'} · ${p.formato || 'imagen'}: ${p.titulo || p.idea || 'Publicación estratégica'}`)
+      .join('\n')
+
+    return [
+      '📣 *Publicidad lista para copiar*',
+      '',
+      copy.slice(0, 2200),
+      '',
+      '🎯 *Estrategia de 7 días*',
+      calendario,
+      '',
+      '📌 Horario sugerido: 12:00–13:30 o 19:00–21:30.',
+    ].join('\n')
+  }
+
+  const elegidos = productos
+    .filter((p) => p.estado !== 'rechazado' && p.estado !== 'oculto')
+    .sort((a, b) => (a.stock === 0 ? 1 : 0) - (b.stock === 0 ? 1 : 0))
+    .slice(0, 5)
+
+  if (!elegidos.length) {
+    return 'Todavía no tenés productos publicados. Cargá al menos uno y después te preparo publicidad y una estrategia.'
+  }
+
+  const red = /\b(tiktok)\b/i.test(texto) ? 'tiktok'
+    : /\b(instagram)\b/i.test(texto) ? 'instagram'
+      : /\b(facebook)\b/i.test(texto) ? 'facebook'
+        : /\b(whatsapp)\b/i.test(texto) ? 'whatsapp'
+          : 'facebook'
+  const tono = /\b(oferta|urgente|descuento)\b/i.test(texto)
+    ? 'de oferta, con urgencia sin inventar plazos'
+    : 'cercano y amable'
+  const datos = elegidos.map((p) =>
+    `- ${p.nombre} | Precio ${p.precio}${p.precioOriginal ? ` (antes ${p.precioOriginal})` : ''}${p.stock != null ? ` | Stock ${p.stock}` : ''} | Link ${SITE_URL}/producto/${p.id}?ref=${red}`
+  ).join('\n')
+  const copy = await textoMarketingIA(
+    `Tienda: ${tienda?.nombreNegocio || 'Clasi Click'}\n${datos}`,
+    red,
+    tono,
+    ciudadId,
+  )
+  const calendario = [
+    `• Día 1 · ${red}: publicar el producto principal con su precio y link.`,
+    '• Día 2 · WhatsApp: estados con una oferta o novedad real.',
+    '• Día 3 · Facebook: repetir en grupos con foto y llamada a la acción.',
+    '• Día 4 · Instagram/TikTok: Reel corto mostrando el producto.',
+    '• Día 5 · Instagram: carrusel con los 3 productos más interesantes.',
+    '• Día 6 · Facebook/WhatsApp: recordatorio y disponibilidad.',
+    '• Día 7 · Todas las redes: publicación de productos vistos o vendidos.',
+  ].join('\n')
+
+  return [
+    '📣 *Publicidad lista para copiar*',
+    '',
+    copy || elegidos.map((p) => `✨ ${p.nombre} — ${p.precio}\n👉 ${SITE_URL}/producto/${p.id}?ref=${red}`).join('\n\n'),
+    '',
+    '🎯 *Estrategia de 7 días*',
+    calendario,
+    '',
+    '📌 Mejores horarios: 12:00–13:30 y 19:00–21:30.',
+  ].join('\n').slice(0, 3500)
 }
 async function guardarSesion(numero: string, s: Partial<Sesion>) {
   await sesionRef(numero).set({ ...s, updatedAt: new Date().toISOString() }, { merge: true })
@@ -774,6 +860,7 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       : ruta.agente === 'inventario' ? 'modificar_producto'
       : ruta.agente === 'consultas' ? 'consulta'
       : ruta.agente === 'administracion' ? 'otro'
+      : ruta.agente === 'marketing' ? 'otro'
       : ruta.agente === 'tienda' ? 'otro'
       : 'otro',
     estado: 'respondido',
@@ -793,6 +880,24 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       console.error('whatsapp: usuariosDePlataforma', err)
       await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'error', error: true })
       return enviarTexto(de, 'No pude consultar la cantidad de usuarios ahora. Probá de nuevo en un momento.')
+    }
+  }
+
+  if (ruta.agente === 'marketing') {
+    try {
+      const respuesta = await crearPublicidadYEstrategia(texto, tienda, productos, ciudadId, admin)
+      await registrarEventoAgenteVendedor(m.id, {
+        tipo: 'otro',
+        estado: 'respondido',
+        accion: 'marketing:publicidad_estrategia',
+        tiendaId: tienda.id,
+        tiendaNombre: tienda.nombreNegocio || null,
+      })
+      return enviarTexto(de, respuesta)
+    } catch (err) {
+      console.error('whatsapp: crearPublicidadYEstrategia', err)
+      await registrarEventoAgenteVendedor(m.id, { tipo: 'otro', estado: 'error', error: true })
+      return enviarTexto(de, 'No pude armar la publicidad ahora. Probá de nuevo en un momento.')
     }
   }
 

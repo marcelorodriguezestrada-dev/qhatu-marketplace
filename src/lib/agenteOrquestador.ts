@@ -3,6 +3,7 @@ export type AgenteEspecializado =
   | 'inventario'
   | 'consultas'
   | 'administracion'
+  | 'marketing'
   | 'tienda'
   | 'general'
 
@@ -55,6 +56,12 @@ export const INVENTARIO_AGENTES: DefinicionAgente[] = [
     nombre: 'Subagente de Administración',
     tipo: 'subagente',
     hace: 'Consulta métricas globales, usuarios registrados y información sensible de la plataforma.',
+  },
+  {
+    id: 'marketing',
+    nombre: 'Subagente de Marketing',
+    tipo: 'subagente',
+    hace: 'Crea textos publicitarios listos para redes sociales y propone un calendario de publicaciones.',
   },
   {
     id: 'tienda',
@@ -114,6 +121,10 @@ export function orquestarSolicitud(solicitud: SolicitudOrquestada): RutaOrquesta
 
   if (solicitud.esAdmin && /\b(usuarios|cuentas|registrados|iniciaron sesion|ingresaron|entraron)\b/.test(texto)) {
     return { agente: 'administracion', motivo: 'usuarios_plataforma' }
+  }
+
+  if (/\b(publicidad|publicar|publicaciones|estrategia|campana|campaña|redes sociales|facebook|instagram|tiktok|whatsapp|copy|caption|hashtags)\b/.test(texto)) {
+    return { agente: 'marketing', motivo: 'crear_publicidad_estrategia' }
   }
 
   if (solicitud.esAdmin && /^(tienda|nueva tienda|alta|crear tienda|crear vendedor)\b/.test(texto)) {
