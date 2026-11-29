@@ -2,13 +2,16 @@
 // Clasi Click), la campaña de captación ("1 año gratis a las 10
 // primeras") y lo que se comparte entre el panel y las APIs.
 
-export type EstadoProspecto = 'nuevo' | 'contactado' | 'interesado' | 'registrado' | 'descartado'
+export type EstadoProspecto = 'nuevo' | 'contactado' | 'respondio' | 'interesado' | 'reunion' | 'registrado' | 'cerrado' | 'descartado'
 
 export const ESTADOS_PROSPECTO: { id: EstadoProspecto; label: string; color: string }[] = [
   { id: 'nuevo', label: '🆕 Nuevo', color: '#6366f1' },
   { id: 'contactado', label: '💬 Contactado', color: '#0ea5e9' },
+  { id: 'respondio', label: '↩️ Respondió', color: '#8b5cf6' },
   { id: 'interesado', label: '🔥 Interesado', color: '#f59e0b' },
+  { id: 'reunion', label: '📅 Reunión', color: '#14b8a6' },
   { id: 'registrado', label: '✅ Registrado', color: '#16a34a' },
+  { id: 'cerrado', label: '🏁 Cerrado', color: '#0f766e' },
   { id: 'descartado', label: '✖️ Descartado', color: '#9ca3af' },
 ]
 
@@ -43,6 +46,12 @@ export type Prospecto = {
   // Su cuenta de vendedor en Clasi Click, cuando le creamos la tienda.
   vendedorId?: string | null
   email?: string
+  puntajeProspeccion?: number | null
+  razonProspeccion?: string
+  reseñas?: number | null
+  calificacionGoogle?: number | null
+  web?: string
+  fotosGoogle?: number
 }
 
 export type Campana = { oferta: string; cupos: number; mensajeBase: string }
@@ -195,9 +204,9 @@ export function mensajeTiendaLista(p: Pick<Prospecto, 'nombre' | 'contacto'>, em
 
 // ── Seguimiento ────────────────────────────────────────────────────────
 export const PASOS_SEGUIMIENTO = [
-  { paso: 1, label: 'Primer mensaje', dias: 2 },
-  { paso: 2, label: 'Seguimiento', dias: 3 },
-  { paso: 3, label: 'Cierre', dias: 0 },
+  { paso: 1, label: 'Primer mensaje', dias: 0 },
+  { paso: 2, label: 'Seguimiento a 3 días', dias: 3 },
+  { paso: 3, label: 'Cierre a 7 días', dias: 7 },
 ]
 export const hoyISO = (d = new Date()) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000)

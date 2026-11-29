@@ -208,6 +208,8 @@ export default function AdminCaptacion({ password }: { password: string }) {
   const [leyendo, setLeyendo] = useState(false)
   const [filasLista, setFilasLista] = useState<FilaLista[]>([])
   const [marcandoFila, setMarcandoFila] = useState<number | null>(null)
+  const [rubroAgente, setRubroAgente] = useState('')
+  const [buscandoAgente, setBuscandoAgente] = useState(false)
 
   const headers = { 'Content-Type': 'application/json', 'x-admin-password': password }
 
@@ -243,6 +245,29 @@ export default function AdminCaptacion({ password }: { password: string }) {
       setMensaje(err?.message || 'No se pudieron buscar las tiendas.')
     } finally {
       setBuscando(false)
+    }
+  }
+
+  async function buscarConAgenteComercial() {
+    if (!rubroAgente.trim()) {
+      setMensaje('Indicá un rubro para que el Agente Comercial busque, por ejemplo: restaurantes, ferreterías o clínicas.')
+      return
+    }
+    setBuscandoAgente(true)
+    setMensaje('Agente Comercial buscando, calificando y redactando mensajes…')
+    try {
+      const d = await fetch('/api/admin/prospectos/prospectar', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ rubro: rubroAgente.trim(), ciudad, max: 15 }),
+      }).then((r) => r.json())
+      if (d.error) throw new Error(d.error)
+      await cargar()
+      setMensaje(`✓ Agente Comercial encontró ${d.encontrados || 0} negocios, guardó ${d.creados?.length || 0} prospectos y descartó ${d.repetidos?.length || 0} repetidos. Fuente: ${d.fuente === 'google' ? 'Google Places' : 'OpenStreetMap'}.`)
+    } catch (err: any) {
+      setMensaje(err?.message || 'El Agente Comercial no pudo completar la prospección.')
+    } finally {
+      setBuscandoAgente(false)
     }
   }
 
@@ -469,6 +494,19 @@ export default function AdminCaptacion({ password }: { password: string }) {
       {/* Mapa */}
       <div className="bg-panel border border-line rounded-xl p-4">
         <div className="flex flex-wrap items-center gap-2 mb-3">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 px-2 py-1.5">
+            <span className="font-body text-xs font-semibold text-indigo-800">🤖 Agente Comercial</span>
+            <input
+              value={rubroAgente}
+              onChange={(e) => setRubroAgente(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') buscarConAgenteComercial() }}
+              placeholder="Ej. restaurantes, ferreterías, clínicas"
+              className="px-2.5 py-1.5 rounded-md border border-indigo-200 bg-panel font-body text-xs w-[220px]"
+            />
+            <button type="button" onClick={buscarConAgenteComercial} disabled={buscandoAgente} className="px-3 py-1.5 rounded-md border-none bg-indigo-600 text-white font-body text-xs font-semibold disabled:opacity-50">
+              {buscandoAgente ? 'Prospectando…' : 'Buscar y calificar'}
+            </button>
+          </div>
           <button type="button" onClick={buscarTiendas} disabled={buscando || !caja} className="px-3.5 py-2 rounded-lg border-none bg-teal text-white font-body text-xs font-semibold disabled:opacity-50">{buscando ? 'Buscando…' : '🔎 Buscar tiendas en esta zona'}</button>
           {tiendas.length > 0 && (
             <>
@@ -646,6 +684,12 @@ export default function AdminCaptacion({ password }: { password: string }) {
                   <div className="flex-1 min-w-[160px]">
                     <div className="font-body text-sm font-semibold text-ink">{p.nombre}{p.beneficio && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-[10px] text-amber-800">🎁 Cupo</span>}</div>
                     <div className="font-body text-[11px] text-inksoft">{[p.rubro, p.contacto, p.whatsapp && `${esCelular(p.whatsapp) ? '📱' : '☎️'} ${p.whatsapp}`, p.direccion].filter(Boolean).join(' · ') || 'Sin datos'}</div>
+                    {p.puntajeProspeccion != null && (
+                      <div className="font-body text-[10px] text-indigo-700">
+                        🤖 {p.puntajeProspeccion}/10 · {p.razonProspeccion || 'Sin explicación'}
+                        {p.calificacionGoogle != null && ` · Google ${p.calificacionGoogle} (${p.reseñas || 0} reseñas)`}
+                      </div>
+                    )}
                     {p.proximoSeguimiento && sig && <div className="font-body text-[10px] text-indigo-700">📅 {sig.label}: {p.proximoSeguimiento <= hoyISO() ? 'hoy' : p.proximoSeguimiento.split('-').reverse().slice(0, 2).join('/')}</div>}
                   </div>
                   <select value={p.estado} onChange={(e) => actualizar(p.id, { estado: e.target.value as EstadoProspecto })} className="px-2 py-1.5 rounded-lg border border-line bg-panel font-body text-xs">

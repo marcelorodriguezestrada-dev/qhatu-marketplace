@@ -29,9 +29,13 @@ export function limpiarProspecto(b: any) {
   if (b.redes !== undefined) d.redes = texto(b.redes, 300)
   if (b.vendedorId !== undefined) d.vendedorId = b.vendedorId ? texto(b.vendedorId, 128) : null
   if (b.email !== undefined) d.email = texto(b.email, 120).toLowerCase()
+  if (b.puntajeProspeccion !== undefined) d.puntajeProspeccion = b.puntajeProspeccion == null ? null : Math.min(10, Math.max(0, Number(b.puntajeProspeccion) || 0))
+  if (b.razonProspeccion !== undefined) d.razonProspeccion = texto(b.razonProspeccion, 500)
+  if (b.reseñas !== undefined) d.reseñas = b.reseñas == null ? null : Math.max(0, Number(b.reseñas) || 0)
+  if (b.calificacionGoogle !== undefined) d.calificacionGoogle = b.calificacionGoogle == null ? null : Math.min(5, Math.max(0, Number(b.calificacionGoogle) || 0))
+  if (b.web !== undefined) d.web = texto(b.web, 300)
   if (b.pasoSeguimiento !== undefined) d.pasoSeguimiento = Math.max(0, Math.min(3, Math.floor(Number(b.pasoSeguimiento) || 0)))
   if (b.proximoSeguimiento !== undefined) d.proximoSeguimiento = /^\d{4}-\d{2}-\d{2}$/.test(String(b.proximoSeguimiento || '')) ? b.proximoSeguimiento : null
   if (b.estado !== undefined && ESTADOS_PROSPECTO.some((e) => e.id === b.estado)) d.estado = b.estado
   return d
 }
-
