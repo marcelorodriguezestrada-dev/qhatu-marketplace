@@ -21,6 +21,7 @@ import { calendarioPlantilla } from '@/lib/lanzamiento'
 import { codigoCampana } from '@/lib/campanas'
 import { leerDiasUsuario } from '@/lib/estadisticasUsuario'
 import { proximasFechas, type FechaAdmin } from '@/lib/fechasEspeciales'
+import { prospectarNegocios } from '@/lib/agenteProspeccion'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -341,6 +342,27 @@ async function productosDe(tiendaId: string): Promise<Producto[]> {
 }
 
 const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+function solicitudProspeccion(texto: string): { ciudad: 'potosi' | 'la-paz'; rubros: string[] } | null {
+  const normalizado = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9,; ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const esComando = /\b(busca|buscar|buscame|prospeccion|prospecta|prospectar|encontra|encontrar|barre|clientes potenciales)\b/.test(normalizado)
+  if (!esComando) return null
+
+  const ciudad = /\bla paz\b|\bla-paz\b/.test(normalizado) ? 'la-paz' : 'potosi'
+  const limpio = normalizado
+    .replace(/\b(busca|buscar|buscame|prospeccion|prospecta|prospectar|encontra|encontrar|barre|clientes potenciales|clientes|negocios|tiendas|negocio|tienda|por rubro|por zona|zona|en la ciudad|en ciudad|de la ciudad|por favor|ejemplo|ej)\b/g, ' ')
+    .replace(/\b(?:(?:en|de)\s+)?(la paz|potosi|bolivia)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+  const rubros = limpio
+    .split(/[,;]|\s+y\s+/)
+    .map((r) => r.trim())
+    .filter((r) => r.length >= 3)
+    .slice(0, 3)
+
+  return { ciudad, rubros }
+}
 
 // "creaciones liz" → la tienda cuyo nombre más se parece.
 async function buscarTienda(texto: string): Promise<Tienda | null> {
@@ -767,6 +789,54 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
   await cargarCiudadesServidor().catch(() => null)
   const texto = String(m.text?.body || m.image?.caption || m.interactive?.button_reply?.id || m.button?.payload || m.button?.text || '').trim()
   const sesion = await leerSesion(de)
+
+  if (admin && m.type !== 'image') {
+    const prospeccion = solicitudProspeccion(texto)
+    const pideAgente = /\bagente comercial\b|\bagente de prospeccion\b/.test(normal(texto))
+    if (prospeccion || pideAgente) {
+      if (!prospeccion?.rubros.length) {
+        return enviarTexto(de, '🔎 *Agente Comercial listo.* Decime qué rubro querés buscar y en qué ciudad. Ejemplos: *Busca restaurantes en Potosí* o *Busca ferreterías y clínicas en La Paz*.')
+      }
+
+      const ciudadNombre = buscarCiudad(prospeccion.ciudad).nombre
+      const resultados: Array<{ rubro: string; fuente?: string; encontrados?: number; creados?: Awaited<ReturnType<typeof prospectarNegocios>>['creados']; repetidos?: string[]; error?: string }> = []
+      for (const rubro of prospeccion.rubros) {
+        try {
+          const resultado = await prospectarNegocios(rubro, prospeccion.ciudad, 12)
+          resultados.push({ rubro, ...resultado })
+        } catch (error) {
+          console.error(`Agente Comercial: búsqueda de ${rubro} en ${ciudadNombre}`, error)
+          resultados.push({ rubro, error: error instanceof Error ? error.message : 'Error desconocido al buscar.' })
+        }
+      }
+
+      const encontrados = resultados.reduce((total, resultado) => total + (resultado.encontrados || 0), 0)
+      const creados = resultados.flatMap((resultado) => resultado.creados || [])
+      const repetidos = resultados.reduce((total, resultado) => total + (resultado.repetidos?.length || 0), 0)
+      const errores = resultados.filter((resultado) => resultado.error)
+      await registrarEventoAgenteVendedor(m.id, {
+        tipo: 'otro',
+        estado: errores.length === resultados.length ? 'error' : 'ejecutado',
+        accion: 'prospeccion',
+        error: errores.length > 0,
+      })
+
+      if (!encontrados && errores.length) {
+        return enviarTexto(de, `⚠️ No pude completar la búsqueda en ${ciudadNombre}.\n${errores.map((r) => `• ${r.rubro}: ${r.error}`).join('\n')}`)
+      }
+
+      const resumen = resultados.map((resultado) => {
+        if (resultado.error) return `• ${resultado.rubro}: no se pudo buscar (${resultado.error})`
+        return `• ${resultado.rubro}: ${resultado.encontrados || 0} encontrados; ${(resultado.creados || []).length} nuevos en CRM${resultado.repetidos?.length ? `; ${resultado.repetidos.length} repetidos` : ''} · ${resultado.fuente === 'google' ? 'Google Places' : 'OpenStreetMap'}`
+      })
+      const muestra = creados.slice(0, 3).map((lead) => {
+        const mensaje = lead.estrategia?.mensajeInicial || 'Preparado en el CRM'
+        const mensajeCorto = mensaje.length > 220 ? `${mensaje.slice(0, 217)}...` : mensaje
+        return `\n\n*${lead.nombre}* · ${lead.rubro} · potencial ${lead.puntajeProspeccion ?? 5}/10${lead.whatsapp ? `\nWhatsApp: ${lead.whatsapp}` : ''}${lead.direccion ? `\n${lead.direccion}` : ''}\nMensaje sugerido: _${mensajeCorto}_`
+      }).join('')
+      return enviarTexto(de, `🔎 *Prospección en ${ciudadNombre}*\n${resumen.join('\n')}\n\nTotal: *${encontrados} encontrados*, *${creados.length} nuevos guardados*${repetidos ? `, *${repetidos} repetidos omitidos*` : ''}.${errores.length ? `\n\n⚠️ Errores:\n${errores.map((r) => `• ${r.rubro}: ${r.error}`).join('\n')}` : ''}${muestra}\n\nNo contacté a los negocios. Los prospectos y seguimientos quedaron en el CRM.`)
+    }
+  }
 
   // ¿En qué tienda trabaja?
   let tienda: Tienda | null = null

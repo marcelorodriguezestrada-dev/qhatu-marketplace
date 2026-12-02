@@ -4,6 +4,7 @@ export type AgenteEspecializado =
   | 'consultas'
   | 'administracion'
   | 'marketing'
+  | 'prospeccion'
   | 'tienda'
   | 'general'
 
@@ -64,6 +65,12 @@ export const INVENTARIO_AGENTES: DefinicionAgente[] = [
     hace: 'Crea textos publicitarios listos para redes sociales y propone un calendario de publicaciones.',
   },
   {
+    id: 'prospeccion',
+    nombre: 'Agente Comercial',
+    tipo: 'subagente',
+    hace: 'Busca negocios por rubro y ciudad, los califica y prepara mensajes de contacto para revisión.',
+  },
+  {
     id: 'tienda',
     nombre: 'Subagente de Tiendas',
     tipo: 'subagente',
@@ -102,6 +109,10 @@ const normalizar = (texto: string) =>
 // general. Las coincidencias exactas siguen siendo deterministas y auditable.
 export function orquestarSolicitud(solicitud: SolicitudOrquestada): RutaOrquestada {
   const texto = normalizar(solicitud.texto)
+
+  if (solicitud.esAdmin && /\b(busca|buscar|buscame|prospeccion|prospecta|prospectar|encontra|encontrar|clientes potenciales|agente comercial)\b/.test(texto)) {
+    return { agente: 'prospeccion', motivo: 'buscar_prospectos' }
+  }
 
   if (/^(hola|buenas|ayuda|help|menu|menú|\?)\b/.test(texto)) {
     return { agente: 'tienda', motivo: 'ayuda_o_saludo' }

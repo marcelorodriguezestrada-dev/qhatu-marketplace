@@ -1,0 +1,306 @@
+import { getDb } from '@/lib/firebaseAdmin'
+import { buscarCiudad } from '@/data/ciudades'
+import { hoyBolivia, numeroWhatsapp, type Prospecto } from '@/lib/prospectos'
+
+type Lugar = {
+  placeId: string
+  nombre: string
+  direccion: string
+  lat: number | null
+  lng: number | null
+  telefono: string
+  web: string
+  redes: string
+  calificacion: number | null
+  resenas: number | null
+  fotos: number
+  tipos: string[]
+}
+
+type LeadCalificado = Lugar & {
+  puntaje: number
+  razon: string
+  mensaje: string
+}
+
+const rubrosOSM: Record<string, { shop?: string[]; amenity?: string[]; healthcare?: string[]; tourism?: string[] }> = {
+  restaurante: { amenity: ['restaurant', 'fast_food', 'cafe', 'food_court'] },
+  restaurantes: { amenity: ['restaurant', 'fast_food', 'cafe', 'food_court'] },
+  cafe: { amenity: ['cafe'] },
+  cafeterias: { amenity: ['cafe'] },
+  ferreteria: { shop: ['hardware', 'doityourself'] },
+  ferreterias: { shop: ['hardware', 'doityourself'] },
+  clinica: { amenity: ['clinic', 'doctors'], healthcare: ['clinic', 'doctor'] },
+  clinicas: { amenity: ['clinic', 'doctors'], healthcare: ['clinic', 'doctor'] },
+  farmacia: { shop: ['chemist', 'pharmacy'] },
+  farmacias: { shop: ['chemist', 'pharmacy'] },
+  ropa: { shop: ['clothes', 'fashion', 'boutique'] },
+  tiendasderopa: { shop: ['clothes', 'fashion', 'boutique'] },
+  zapatos: { shop: ['shoes'] },
+  calzado: { shop: ['shoes'] },
+  hoteles: { tourism: ['hotel', 'guest_house', 'hostel'] },
+  hotel: { tourism: ['hotel', 'guest_house', 'hostel'] },
+  peluqueria: { shop: ['hairdresser', 'beauty'] },
+  peluquerias: { shop: ['hairdresser', 'beauty'] },
+}
+
+const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
+
+async function detalleGoogle(placeId: string, apiKey: string): Promise<Partial<Lugar>> {
+  const url = new URL('https://maps.googleapis.com/maps/api/place/details/json')
+  url.searchParams.set('place_id', placeId)
+  url.searchParams.set('fields', 'name,formatted_address,international_phone_number,formatted_phone_number,website,rating,user_ratings_total,photos,types')
+  url.searchParams.set('key', apiKey)
+  const r = await fetch(url.toString(), { cache: 'no-store' })
+  if (!r.ok) return {}
+  const d = await r.json()
+  if (d.status !== 'OK') return {}
+  const x = d.result || {}
+  const web = String(x.website || '')
+  return {
+    telefono: String(x.international_phone_number || x.formatted_phone_number || ''),
+    web,
+    redes: /facebook\.com|instagram\.com/i.test(web) ? web : '',
+    calificacion: Number.isFinite(Number(x.rating)) ? Number(x.rating) : null,
+    resenas: Number.isFinite(Number(x.user_ratings_total)) ? Number(x.user_ratings_total) : null,
+    fotos: Array.isArray(x.photos) ? x.photos.length : 0,
+  }
+}
+
+async function buscarPerfilSocial(nombre: string, ciudadId: 'potosi' | 'la-paz', actual: Partial<Lugar>): Promise<string> {
+  const key = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY
+  const cx = process.env.GOOGLE_CUSTOM_SEARCH_CX
+  if (!key || !cx) return actual.redes || ''
+  const url = new URL('https://www.googleapis.com/customsearch/v1')
+  url.searchParams.set('key', key)
+  url.searchParams.set('cx', cx)
+  url.searchParams.set('q', `"${nombre}" "${buscarCiudad(ciudadId).nombre}" (facebook OR instagram)`)
+  url.searchParams.set('num', '5')
+  try {
+    const r = await fetch(url.toString(), { cache: 'no-store' })
+    if (!r.ok) return actual.redes || ''
+    const d = await r.json()
+    return (d.items || [])
+      .map((x: any) => String(x.link || ''))
+      .filter((link: string) => /facebook\.com|instagram\.com/i.test(link))
+      .slice(0, 3)
+      .join(', ') || actual.redes || ''
+  } catch {
+    return actual.redes || ''
+  }
+}
+
+async function buscarGoogle(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
+  const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY
+  if (!apiKey) return []
+  const ciudad = buscarCiudad(ciudadId).nombre
+  const url = new URL('https://maps.googleapis.com/maps/api/place/textsearch/json')
+  url.searchParams.set('query', `${rubro} ${ciudad}, Bolivia`)
+  url.searchParams.set('region', 'bo')
+  url.searchParams.set('key', apiKey)
+  const r = await fetch(url.toString(), { cache: 'no-store' })
+  if (!r.ok) throw new Error(`Google Places respondió ${r.status}`)
+  const d = await r.json()
+  if (d.status === 'ZERO_RESULTS') return []
+  if (d.status !== 'OK') throw new Error(`Google Places: ${d.error_message || d.status}`)
+  const results: Lugar[] = []
+  for (const x of (d.results || []).slice(0, max)) {
+    const placeId = String(x.place_id || '')
+    if (!placeId) continue
+    const detalle = await detalleGoogle(placeId, apiKey)
+    const nombre = String(x.name || '').trim()
+    const redes = await buscarPerfilSocial(nombre, ciudadId, detalle)
+    results.push({
+      placeId,
+      nombre,
+      direccion: String(x.formatted_address || '').slice(0, 200),
+      lat: Number.isFinite(Number(x.geometry?.location?.lat)) ? Number(x.geometry.location.lat) : null,
+      lng: Number.isFinite(Number(x.geometry?.location?.lng)) ? Number(x.geometry.location.lng) : null,
+      tipos: Array.isArray(x.types) ? x.types.map(String).slice(0, 8) : [],
+      ...detalle,
+      telefono: detalle.telefono || '',
+      web: detalle.web || '',
+      calificacion: detalle.calificacion ?? (Number.isFinite(Number(x.rating)) ? Number(x.rating) : null),
+      resenas: detalle.resenas ?? (Number.isFinite(Number(x.user_ratings_total)) ? Number(x.user_ratings_total) : null),
+      fotos: detalle.fotos ?? (Array.isArray(x.photos) ? x.photos.length : 0),
+      redes,
+    })
+  }
+  return results
+}
+
+function queryOverpass(tags: { shop?: string[]; amenity?: string[]; healthcare?: string[]; tourism?: string[] }, lat: string, lng: string) {
+  const clauses = Object.entries(tags).flatMap(([key, values]) =>
+    (values || []).map((value) => `nwr(around:8000,${lat},${lng})["name"]["${key}"="${value}"];`)
+  )
+  return `[out:json][timeout:20];(${clauses.join('')});out tags center 250;`
+}
+
+async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
+  const key = norm(rubro)
+  const tags = rubrosOSM[key]
+  if (!tags) throw new Error(`No tengo un filtro de mapa para “${rubro}”. Probá restaurantes, ferreterías, clínicas, farmacias, ropa o zapatos.`)
+  const [lat, lng] = ciudadId === 'la-paz' ? ['-16.5000', '-68.1500'] : ['-19.5836', '-65.7531']
+  const q = queryOverpass(tags, lat, lng)
+  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+  let lastError = ''
+  for (const server of servers) {
+    try {
+      const r = await fetch(server, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'ClasiClick/1.0 (prospeccion B2B)' },
+        body: `data=${encodeURIComponent(q)}`,
+        signal: AbortSignal.timeout(25_000),
+        cache: 'no-store',
+      })
+      if (!r.ok) { lastError = `Overpass respondió ${r.status}`; continue }
+      const d = await r.json()
+      return (d.elements || []).map((el: any): Lugar | null => {
+        const t = el.tags || {}
+        const web = String(t.website || t['contact:website'] || '')
+        return {
+          placeId: `osm/${el.type}/${el.id}`,
+          nombre: String(t.name || '').trim(),
+          direccion: [t['addr:street'], t['addr:housenumber'], t['addr:suburb']].filter(Boolean).join(' ').slice(0, 200),
+          lat: Number.isFinite(Number(el.lat ?? el.center?.lat)) ? Number(el.lat ?? el.center.lat) : null,
+          lng: Number.isFinite(Number(el.lon ?? el.center?.lon)) ? Number(el.lon ?? el.center.lon) : null,
+          telefono: String(t['contact:whatsapp'] || t['contact:mobile'] || t.mobile || t.phone || t['contact:phone'] || ''),
+          web,
+          redes: [t['contact:facebook'], t['contact:instagram']].filter(Boolean).join(', '),
+          calificacion: null,
+          resenas: null,
+          fotos: 0,
+          tipos: [t.shop, t.amenity, t.healthcare, t.tourism].filter(Boolean).map(String),
+        }
+      }).filter((l: Lugar | null): l is Lugar => !!l?.nombre)
+        .slice(0, max)
+    } catch (err) {
+      lastError = String((err as Error)?.message || err)
+    }
+  }
+  throw new Error(lastError || 'No respondió el buscador de OpenStreetMap.')
+}
+
+async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: 'potosi' | 'la-paz'): Promise<LeadCalificado[]> {
+  if (!process.env.GROQ_API_KEY) {
+    return lugares.map((l) => ({
+      ...l,
+      puntaje: 5,
+      razon: 'Negocio encontrado en el mapa; falta revisar su presencia digital.',
+      mensaje: `Hola, ¿cómo estás? Vi a ${l.nombre} en ${buscarCiudad(ciudadId).nombre}. En Clasi Click ayudamos a negocios de ${rubro} a mostrar sus productos y recibir pedidos. ¿Te gustaría conocer cómo funciona?`,
+    }))
+  }
+  const lista = lugares.map((l, i) =>
+    `${i + 1}. ${l.nombre} | ${l.direccion} | teléfono: ${l.telefono || 'sin dato'} | web: ${l.web || 'sin web'} | redes: ${l.redes || 'sin dato'} | valoración: ${l.calificacion ?? 'sin dato'} | reseñas: ${l.resenas ?? 'sin dato'}`
+  ).join('\n')
+  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+    body: JSON.stringify({
+      model: 'openai/gpt-oss-20b',
+      max_completion_tokens: 5000,
+      reasoning_effort: 'low',
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: 'Calificá negocios de 0 a 10 como prospectos comerciales para Clasi Click. Usa datos presentes, nada inventado. Escribe primer WhatsApp boliviano, personalizado, corto y respetuoso. JSON exacto: {"leads":[{"indice":1,"puntaje":8,"razon":"máximo 20 palabras","mensaje":"texto"}]}.' },
+        { role: 'user', content: `Ciudad: ${buscarCiudad(ciudadId).nombre}. Rubro: ${rubro}.\n${lista}` },
+      ],
+    }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!r.ok) throw new Error(`El calificador IA respondió ${r.status}`)
+  const d = await r.json()
+  const parsed = JSON.parse(String(d.choices?.[0]?.message?.content || '{}').replace(/```json|```/g, '').trim())
+  const calificadores = Array.isArray(parsed.leads) ? parsed.leads : []
+  return lugares.map((l, i) => {
+    const c = calificadores.find((x: any) => Number(x.indice) === i + 1)
+    return {
+      ...l,
+      puntaje: Math.min(10, Math.max(0, Number(c?.puntaje) || 5)),
+      razon: String(c?.razon || 'Falta revisar el potencial comercial.').slice(0, 300),
+      mensaje: String(c?.mensaje || `Hola, ¿cómo estás? Vi a ${l.nombre} en ${buscarCiudad(ciudadId).nombre}. ¿Te gustaría conocer Clasi Click?`).slice(0, 900),
+    }
+  })
+}
+
+export async function prospectarNegocios(rubro: string, ciudadId: 'potosi' | 'la-paz', max = 12) {
+  const limite = Math.min(20, Math.max(1, Math.floor(max)))
+  let lugares: Lugar[] = []
+  let fuente: 'google' | 'osm' = 'osm'
+  try {
+    lugares = await buscarGoogle(rubro, ciudadId, limite)
+    if (lugares.length) fuente = 'google'
+  } catch (err) {
+    console.error('Agente Comercial: Google Places', err)
+  }
+  if (!lugares.length) lugares = await buscarOSM(rubro, ciudadId, limite)
+  if (!lugares.length) return { fuente, encontrados: 0, creados: [], repetidos: [] as string[] }
+
+  const calificados = await calificarYRedactar(lugares, rubro, ciudadId)
+  const db = getDb()
+  const existentes = (await db.collection('prospectos').get()).docs.map((d) => d.data() as any)
+  const nombreNormalizado = (v: string) => norm(v)
+  const claves = new Set(existentes.flatMap((p) => [
+    `${p.ciudad || 'potosi'}:${nombreNormalizado(String(p.nombre || ''))}`,
+    p.whatsapp ? `w:${numeroWhatsapp(p.whatsapp)}` : '',
+  ].filter(Boolean)))
+  const ahora = new Date().toISOString()
+  const creados: Prospecto[] = []
+  const repetidos: string[] = []
+  const batch = db.batch()
+
+  for (const l of calificados) {
+    const whatsapp = numeroWhatsapp(l.telefono)
+    const key = `${ciudadId}:${nombreNormalizado(l.nombre)}`
+    const phoneKey = whatsapp ? `w:${whatsapp}` : ''
+    if (claves.has(key) || (phoneKey && claves.has(phoneKey))) {
+      repetidos.push(l.nombre)
+      continue
+    }
+    claves.add(key)
+    if (phoneKey) claves.add(phoneKey)
+    const ref = db.collection('prospectos').doc()
+    const doc: Prospecto = {
+      id: ref.id,
+      nombre: l.nombre,
+      rubro,
+      ciudad: ciudadId,
+      whatsapp,
+      direccion: l.direccion,
+      lat: l.lat,
+      lng: l.lng,
+      estado: 'nuevo',
+      notas: `Agente Comercial · Fuente: ${fuente === 'google' ? 'Google Places' : 'OpenStreetMap'}\n${l.razon}`,
+      contacto: '',
+      redes: l.redes || l.web || '',
+      origen: 'mapa',
+      ...(l.placeId.startsWith('osm/') ? { osmId: l.placeId } : {}),
+      beneficio: false,
+      estrategia: {
+        resumen: l.razon,
+        mensajeInicial: l.mensaje,
+        seguimiento1: `Hola de nuevo, ¿pudiste ver mi mensaje? Si te parece, te muestro en 5 minutos cómo quedaría ${l.nombre} en Clasi Click.`,
+        seguimiento2: `Último seguimiento: ¿te gustaría que te ayude a armar un catálogo digital para ${l.nombre}?`,
+        argumentos: ['Catálogo digital con productos y precios.', 'Cobro con QR y coordinación de envío.', 'Presencia en búsquedas y campañas locales.', 'Acompañamiento para cargar los primeros productos.'],
+        objeciones: [{ objecion: 'Ya vendo por WhatsApp', respuesta: 'Clasi Click complementa WhatsApp con un catálogo y pedidos organizados.' }],
+        pasos: ['Enviar el primer mensaje.', 'Hacer seguimiento a los 3 días.', 'Si responde, coordinar una demostración.', 'Hacer el último seguimiento a los 7 días.'],
+      },
+      puntajeProspeccion: l.puntaje,
+      razonProspeccion: l.razon,
+      reseñas: l.resenas,
+      calificacionGoogle: l.calificacion,
+      web: l.web,
+      fotosGoogle: l.fotos,
+      pasoSeguimiento: 0,
+      proximoSeguimiento: hoyBolivia(),
+      historial: [{ fecha: ahora, accion: 'Encontrado y calificado por el Agente Comercial' }],
+      createdAt: ahora,
+      updatedAt: ahora,
+    }
+    batch.set(ref, doc)
+    creados.push(doc)
+  }
+
+  if (creados.length) await batch.commit()
+  return { fuente, encontrados: calificados.length, creados, repetidos }
+}
