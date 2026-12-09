@@ -75,6 +75,11 @@ export default function LoginPage() {
     }
   }, [])
   const yaMandoCodigoAlLlegar = useRef(false)
+  // Cómo es el registro (Admin → Usuarios → Registro): con o sin código por mail, con o sin Google.
+  const [configRegistro, setConfigRegistro] = useState({ verificarEmail: true, conGoogle: true })
+  useEffect(() => {
+    fetch('/api/config-registro').then((r) => r.json()).then((d) => setConfigRegistro((c) => ({ ...c, ...d }))).catch(() => {})
+  }, [])
 
   // Cubre el caso de alguien que ya tiene sesión abierta (no vino de
   // enviar el formulario de acá) y entra a /login por su cuenta — por
@@ -161,19 +166,26 @@ export default function LoginPage() {
       }
 
       // Registro: creamos la cuenta, guardamos el celular, y pasamos a
-      // pedir el código de verificación antes de dejar entrar.
+      // pedir el código de verificación antes de dejar entrar (salvo con
+      // el registro simple, que entra directo).
       await registrarse(email, password)
       const token = await obtenerToken()
+      let sinCodigo = !configRegistro.verificarEmail
       if (token) {
         const resRegistrar = await fetch('/api/usuarios/registrar', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ celular, paisCelular: paisCel, campana: leerCampana() }),
         })
-        if (!resRegistrar.ok) {
-          const dataRegistrar = await resRegistrar.json().catch(() => ({}))
-          console.error('No se pudo guardar el celular al registrarse:', dataRegistrar.error)
-        }
+        const dataRegistrar = await resRegistrar.json().catch(() => ({}))
+        if (!resRegistrar.ok) console.error('No se pudo guardar el celular al registrarse:', dataRegistrar.error)
+        // El servidor manda: si dice que no hace falta el código, entra directo.
+        else if (typeof dataRegistrar.verificarEmail === 'boolean') sinCodigo = !dataRegistrar.verificarEmail
+      }
+      if (sinCodigo) {
+        marcarEmailVerificado()
+        router.push(destinoTrasLogin())
+        return
       }
       await enviarCodigoAlMail()
       setModo('verificar')
@@ -368,7 +380,7 @@ export default function LoginPage() {
             : paraComprar ? 'Con tu cuenta seguís el pedido y te avisamos cuando llega' : 'Con tu cuenta ya podés publicar productos'}
       </div>
 
-      {modo !== 'recuperar' && (
+      {modo !== 'recuperar' && configRegistro.conGoogle && (
         <>
           <button
             type="button"
