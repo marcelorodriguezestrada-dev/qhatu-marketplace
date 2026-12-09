@@ -52,6 +52,8 @@ export type Prospecto = {
   calificacionGoogle?: number | null
   web?: string
   fotosGoogle?: number
+  // Su teléfono es un celular (en Bolivia, 6xxxxxxx o 7xxxxxxx): se le puede escribir por WhatsApp.
+  tieneCelular?: boolean
 }
 
 export type Campana = { oferta: string; cupos: number; mensajeBase: string }

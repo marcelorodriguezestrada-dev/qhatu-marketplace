@@ -2,6 +2,13 @@ import { getDb } from '@/lib/firebaseAdmin'
 import { buscarCiudad } from '@/data/ciudades'
 import { hoyBolivia, numeroWhatsapp, type Prospecto } from '@/lib/prospectos'
 
+// Celular boliviano (591 + 6/7 + 7 dígitos): tiene WhatsApp. Un fijo (2xxxxxxx…) no.
+export const esCelular = (telefono: string) => /^591[67]\d{7}$/.test(numeroWhatsapp(telefono))
+
+// Para ordenar: primero los que tienen celular, después cualquier teléfono, y redes o web suman.
+const prioridad = (l: { telefono: string; redes?: string; web?: string }) =>
+  (esCelular(l.telefono) ? 4 : l.telefono ? 2 : 0) + (l.redes ? 1 : 0) + (l.web ? 0.5 : 0)
+
 type Lugar = {
   placeId: string
   nombre: string
@@ -226,6 +233,7 @@ async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: numb
           tipos: [t.shop, t.amenity, t.healthcare, t.tourism, t.leisure, t.craft].filter(Boolean).map(String),
         }
       }).filter((l: Lugar | null): l is Lugar => !!l?.nombre)
+        .sort((a: Lugar, b: Lugar) => prioridad(b) - prioridad(a))
         .slice(0, max)
     } catch (err) {
       lastError = String((err as Error)?.message || err)
@@ -287,10 +295,23 @@ export async function prospectarNegocios(rubro: string, ciudadId: 'potosi' | 'la
     console.error('Agente Comercial: Google Places', err)
   }
   if (!lugares.length) lugares = await buscarOSM(rubro, ciudadId, limite)
-  if (!lugares.length) return { fuente, encontrados: 0, creados: [], repetidos: [] as string[] }
+  if (!lugares.length) return { fuente, encontrados: 0, creados: [], repetidos: [] as string[], yaEnClasiClick: [] as string[] }
 
-  const calificados = await calificarYRedactar(lugares, rubro, ciudadId)
   const db = getDb()
+  // Los que ya venden en Clasi Click no son prospectos (mismo nombre o mismo WhatsApp).
+  const tiendas = (await db.collection('vendedores').get()).docs.map((d) => d.data() as any)
+  const nombresTiendas = new Set(tiendas.map((t) => norm(String(t.nombreNegocio || ''))).filter((n) => n.length >= 4))
+  const whatsTiendas = new Set(tiendas.map((t) => numeroWhatsapp(String(t.whatsapp || ''))).filter(Boolean))
+  const yaEnClasiClick: string[] = []
+  lugares = lugares.filter((l) => {
+    const esta = nombresTiendas.has(norm(l.nombre)) || (!!numeroWhatsapp(l.telefono) && whatsTiendas.has(numeroWhatsapp(l.telefono)))
+    if (esta) yaEnClasiClick.push(l.nombre)
+    return !esta
+  })
+  if (!lugares.length) return { fuente, encontrados: yaEnClasiClick.length, creados: [], repetidos: [] as string[], yaEnClasiClick }
+
+  // Primero los que tienen celular (se les puede escribir por WhatsApp).
+  const calificados = (await calificarYRedactar(lugares, rubro, ciudadId)).sort((a, b) => prioridad(b) - prioridad(a) || b.puntaje - a.puntaje)
   const existentes = (await db.collection('prospectos').get()).docs.map((d) => d.data() as any)
   const nombreNormalizado = (v: string) => norm(v)
   const claves = new Set(existentes.flatMap((p) => [
@@ -344,6 +365,7 @@ export async function prospectarNegocios(rubro: string, ciudadId: 'potosi' | 'la
       calificacionGoogle: l.calificacion,
       web: l.web,
       fotosGoogle: l.fotos,
+      tieneCelular: esCelular(l.telefono),
       pasoSeguimiento: 0,
       proximoSeguimiento: hoyBolivia(),
       historial: [{ fecha: ahora, accion: 'Encontrado y calificado por el Agente Comercial' }],
@@ -355,5 +377,5 @@ export async function prospectarNegocios(rubro: string, ciudadId: 'potosi' | 'la
   }
 
   if (creados.length) await batch.commit()
-  return { fuente, encontrados: calificados.length, creados, repetidos }
+  return { fuente, encontrados: calificados.length + yaEnClasiClick.length, creados, repetidos, yaEnClasiClick }
 }
