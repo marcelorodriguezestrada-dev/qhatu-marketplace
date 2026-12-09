@@ -23,25 +23,52 @@ type LeadCalificado = Lugar & {
   mensaje: string
 }
 
-const rubrosOSM: Record<string, { shop?: string[]; amenity?: string[]; healthcare?: string[]; tourism?: string[] }> = {
-  restaurante: { amenity: ['restaurant', 'fast_food', 'cafe', 'food_court'] },
-  restaurantes: { amenity: ['restaurant', 'fast_food', 'cafe', 'food_court'] },
-  cafe: { amenity: ['cafe'] },
-  cafeterias: { amenity: ['cafe'] },
-  ferreteria: { shop: ['hardware', 'doityourself'] },
-  ferreterias: { shop: ['hardware', 'doityourself'] },
-  clinica: { amenity: ['clinic', 'doctors'], healthcare: ['clinic', 'doctor'] },
-  clinicas: { amenity: ['clinic', 'doctors'], healthcare: ['clinic', 'doctor'] },
-  farmacia: { shop: ['chemist', 'pharmacy'] },
-  farmacias: { shop: ['chemist', 'pharmacy'] },
-  ropa: { shop: ['clothes', 'fashion', 'boutique'] },
-  tiendasderopa: { shop: ['clothes', 'fashion', 'boutique'] },
-  zapatos: { shop: ['shoes'] },
-  calzado: { shop: ['shoes'] },
-  hoteles: { tourism: ['hotel', 'guest_house', 'hostel'] },
-  hotel: { tourism: ['hotel', 'guest_house', 'hostel'] },
-  peluqueria: { shop: ['hairdresser', 'beauty'] },
-  peluquerias: { shop: ['hairdresser', 'beauty'] },
+type TagsOSM = { shop?: string[]; amenity?: string[]; healthcare?: string[]; tourism?: string[]; leisure?: string[]; craft?: string[] }
+
+// Rubro (como lo escribe la persona) → categorías de OpenStreetMap. Se busca
+// por la raíz de la palabra ("ropa de bebé", "zapaterías" → ropa, zapat…).
+const rubrosOSM: Array<{ raices: string[]; tags: TagsOSM }> = [
+  { raices: ['restaurant', 'comida', 'pollo', 'pizz', 'hamburgues', 'pension', 'salten'], tags: { amenity: ['restaurant', 'fast_food', 'food_court'] } },
+  { raices: ['cafe', 'cafeter'], tags: { amenity: ['cafe'] } },
+  { raices: ['heladeri', 'helado'], tags: { amenity: ['ice_cream'], shop: ['ice_cream'] } },
+  { raices: ['bares', 'pub', 'discotec', 'boliche', 'karaoke'], tags: { amenity: ['bar', 'pub', 'nightclub'] } },
+  { raices: ['panader', 'pasteler', 'reposter', 'torta'], tags: { shop: ['bakery', 'pastry', 'confectionery'] } },
+  { raices: ['supermerc', 'almacen', 'minimarket', 'abarrot', 'tiendadebarrio'], tags: { shop: ['supermarket', 'convenience', 'general'] } },
+  { raices: ['carnicer'], tags: { shop: ['butcher'] } },
+  { raices: ['licorer', 'bebida'], tags: { shop: ['alcohol', 'beverages'] } },
+  { raices: ['ferreter', 'construcc', 'pintur'], tags: { shop: ['hardware', 'doityourself', 'paint'] } },
+  { raices: ['clinic', 'medic', 'doctor', 'consultori'], tags: { amenity: ['clinic', 'doctors'], healthcare: ['clinic', 'doctor'] } },
+  { raices: ['dentist', 'odontolog'], tags: { amenity: ['dentist'], healthcare: ['dentist'] } },
+  { raices: ['farmac', 'botica'], tags: { shop: ['chemist'], amenity: ['pharmacy'] } },
+  { raices: ['optic', 'lente'], tags: { shop: ['optician'] } },
+  { raices: ['veterinar', 'mascot'], tags: { amenity: ['veterinary'], shop: ['pet'] } },
+  { raices: ['ropa', 'boutique', 'moda', 'vestir', 'polera', 'remera', 'jean', 'bebe', 'nino', 'infantil'], tags: { shop: ['clothes', 'fashion', 'boutique', 'baby_goods'] } },
+  { raices: ['zapat', 'calzad', 'zapatill'], tags: { shop: ['shoes'] } },
+  { raices: ['joyer', 'bijou', 'accesori'], tags: { shop: ['jewelry', 'fashion_accessories'] } },
+  { raices: ['cosmet', 'perfum', 'maquill', 'belleza'], tags: { shop: ['cosmetics', 'perfumery', 'beauty'] } },
+  { raices: ['peluquer', 'barber', 'salondebelleza', 'estetic', 'manicur'], tags: { shop: ['hairdresser', 'beauty'] } },
+  { raices: ['celular', 'telefon', 'movil'], tags: { shop: ['mobile_phone'] } },
+  { raices: ['electron', 'tecnolog', 'computad', 'informat', 'electrodomest'], tags: { shop: ['electronics', 'computer', 'appliance'] } },
+  { raices: ['mueble', 'colchon', 'decorac'], tags: { shop: ['furniture', 'bed', 'interior_decoration'] } },
+  { raices: ['librer', 'papeler', 'fotocop', 'imprent'], tags: { shop: ['books', 'stationery', 'copyshop'] } },
+  { raices: ['juguet', 'regal', 'bazar', 'variedad'], tags: { shop: ['toys', 'gift', 'variety_store'] } },
+  { raices: ['deport', 'bicicl', 'gimnas'], tags: { shop: ['sports', 'bicycle'], leisure: ['fitness_centre'] } },
+  { raices: ['floreri', 'flores'], tags: { shop: ['florist'] } },
+  { raices: ['repuesto', 'autopart', 'lubricent', 'llanter'], tags: { shop: ['car_parts', 'tyres'] } },
+  { raices: ['taller', 'mecanic', 'automot'], tags: { shop: ['car_repair'] } },
+  { raices: ['lavander', 'tintorer'], tags: { shop: ['laundry', 'dry_cleaning'] } },
+  { raices: ['hotel', 'hostal', 'alojamient', 'hosped'], tags: { tourism: ['hotel', 'guest_house', 'hostel'] } },
+  { raices: ['artesan', 'textil', 'tejid', 'costur', 'sastre'], tags: { shop: ['craft', 'fabric', 'tailor'], craft: ['tailor', 'dressmaker'] } },
+]
+
+function tagsParaRubro(rubro: string): TagsOSM | null {
+  const r = norm(rubro)
+  const tags: TagsOSM = {}
+  for (const g of rubrosOSM) {
+    if (!g.raices.some((raiz) => r.includes(raiz))) continue
+    for (const [k, vs] of Object.entries(g.tags) as [keyof TagsOSM, string[]][]) tags[k] = Array.from(new Set([...(tags[k] || []), ...vs]))
+  }
+  return Object.keys(tags).length ? tags : null
 }
 
 const norm = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
@@ -129,19 +156,21 @@ async function buscarGoogle(rubro: string, ciudadId: 'potosi' | 'la-paz', max: n
   return results
 }
 
-function queryOverpass(tags: { shop?: string[]; amenity?: string[]; healthcare?: string[]; tourism?: string[] }, lat: string, lng: string) {
-  const clauses = Object.entries(tags).flatMap(([key, values]) =>
-    (values || []).map((value) => `nwr(around:8000,${lat},${lng})["name"]["${key}"="${value}"];`)
-  )
+function queryOverpass(tags: TagsOSM | null, palabra: string, lat: string, lng: string) {
+  // Sin categoría conocida: negocios cuyo NOMBRE tiene la palabra (ej. "trufas").
+  const clauses = tags
+    ? Object.entries(tags).flatMap(([key, values]) => (values || []).map((value) => `nwr(around:8000,${lat},${lng})["name"]["${key}"="${value}"];`))
+    : [`nwr(around:8000,${lat},${lng})["name"~"${palabra.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ ]/g, '')}",i]["shop"];`, `nwr(around:8000,${lat},${lng})["name"~"${palabra.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ ]/g, '')}",i]["amenity"];`]
   return `[out:json][timeout:20];(${clauses.join('')});out tags center 250;`
 }
 
 async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
-  const key = norm(rubro)
-  const tags = rubrosOSM[key]
-  if (!tags) throw new Error(`No tengo un filtro de mapa para “${rubro}”. Probá restaurantes, ferreterías, clínicas, farmacias, ropa o zapatos.`)
+  const tags = tagsParaRubro(rubro)
+  // La palabra más larga del rubro para buscar por nombre si no hay categoría.
+  const palabra = rubro.split(/\s+/).sort((x, y) => y.length - x.length)[0] || rubro
+  if (!tags && palabra.length < 4) throw new Error(`No sé qué tipo de negocio es “${rubro}”. Probá con otra palabra, ej. ropa, zapatos, celulares, restaurantes.`)
   const [lat, lng] = ciudadId === 'la-paz' ? ['-16.5000', '-68.1500'] : ['-19.5836', '-65.7531']
-  const q = queryOverpass(tags, lat, lng)
+  const q = queryOverpass(tags, palabra, lat, lng)
   const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
   let lastError = ''
   for (const server of servers) {
@@ -170,7 +199,7 @@ async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: numb
           calificacion: null,
           resenas: null,
           fotos: 0,
-          tipos: [t.shop, t.amenity, t.healthcare, t.tourism].filter(Boolean).map(String),
+          tipos: [t.shop, t.amenity, t.healthcare, t.tourism, t.leisure, t.craft].filter(Boolean).map(String),
         }
       }).filter((l: Lugar | null): l is Lugar => !!l?.nombre)
         .slice(0, max)
