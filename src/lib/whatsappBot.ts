@@ -22,6 +22,7 @@ import { codigoCampana } from '@/lib/campanas'
 import { leerDiasUsuario } from '@/lib/estadisticasUsuario'
 import { proximasFechas, type FechaAdmin } from '@/lib/fechasEspeciales'
 import { prospectarNegocios } from '@/lib/agenteProspeccion'
+import { linkWhatsapp } from '@/lib/prospectos'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -808,7 +809,7 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       }
 
       const ciudadNombre = buscarCiudad(prospeccion.ciudad).nombre
-      const resultados: Array<{ rubro: string; fuente?: string; encontrados?: number; creados?: Awaited<ReturnType<typeof prospectarNegocios>>['creados']; repetidos?: string[]; error?: string }> = []
+      const resultados: Array<{ rubro: string; fuente?: string; encontrados?: number; creados?: Awaited<ReturnType<typeof prospectarNegocios>>['creados']; repetidos?: string[]; yaEnClasiClick?: string[]; error?: string }> = []
       for (const rubro of prospeccion.rubros) {
         try {
           const resultado = await prospectarNegocios(rubro, prospeccion.ciudad, 12)
@@ -822,6 +823,8 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
       const encontrados = resultados.reduce((total, resultado) => total + (resultado.encontrados || 0), 0)
       const creados = resultados.flatMap((resultado) => resultado.creados || [])
       const repetidos = resultados.reduce((total, resultado) => total + (resultado.repetidos?.length || 0), 0)
+      const yaEstan = resultados.flatMap((resultado) => resultado.yaEnClasiClick || [])
+      const conCelular = creados.filter((lead) => lead.tieneCelular)
       const errores = resultados.filter((resultado) => resultado.error)
       await registrarEventoAgenteVendedor(m.id, {
         tipo: 'otro',
@@ -836,14 +839,18 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
 
       const resumen = resultados.map((resultado) => {
         if (resultado.error) return `• ${resultado.rubro}: no se pudo buscar (${resultado.error})`
-        return `• ${resultado.rubro}: ${resultado.encontrados || 0} encontrados; ${(resultado.creados || []).length} nuevos en CRM${resultado.repetidos?.length ? `; ${resultado.repetidos.length} repetidos` : ''} · ${resultado.fuente === 'google' ? 'Google Places' : 'OpenStreetMap'}`
+        return `• ${resultado.rubro}: ${resultado.encontrados || 0} encontrados; ${(resultado.creados || []).length} nuevos en CRM${resultado.repetidos?.length ? `; ${resultado.repetidos.length} repetidos` : ''}${resultado.yaEnClasiClick?.length ? `; ${resultado.yaEnClasiClick.length} ya están en Clasi Click` : ''} · ${resultado.fuente === 'google' ? 'Google Places' : 'OpenStreetMap'}`
       })
-      const muestra = creados.slice(0, 3).map((lead) => {
+      // Primero los que tienen celular, con el link de WhatsApp y el mensaje ya escrito (lo manda el admin).
+      const ordenados = [...conCelular, ...creados.filter((lead) => !lead.tieneCelular)]
+      const muestra = ordenados.slice(0, 5).map((lead) => {
         const mensaje = lead.estrategia?.mensajeInicial || 'Preparado en el CRM'
-        const mensajeCorto = mensaje.length > 220 ? `${mensaje.slice(0, 217)}...` : mensaje
-        return `\n\n*${lead.nombre}* · ${lead.rubro} · potencial ${lead.puntajeProspeccion ?? 5}/10${lead.whatsapp ? `\nWhatsApp: ${lead.whatsapp}` : ''}${lead.direccion ? `\n${lead.direccion}` : ''}\nMensaje sugerido: _${mensajeCorto}_`
+        const contacto = lead.tieneCelular && lead.whatsapp
+          ? `\n📱 Escribile: ${linkWhatsapp(lead.whatsapp, mensaje)}`
+          : lead.whatsapp ? `\n☎️ Teléfono fijo: ${lead.whatsapp} (sin WhatsApp)` : '\n☎️ Sin teléfono: buscalo en Facebook o Instagram'
+        return `\n\n*${lead.nombre}* · potencial ${lead.puntajeProspeccion ?? 5}/10${lead.direccion ? `\n📍 ${lead.direccion}` : ''}${contacto}`
       }).join('')
-      return enviarTexto(de, `🔎 *Prospección en ${ciudadNombre}*\n${resumen.join('\n')}\n\nTotal: *${encontrados} encontrados*, *${creados.length} nuevos guardados*${repetidos ? `, *${repetidos} repetidos omitidos*` : ''}.${errores.length ? `\n\n⚠️ Errores:\n${errores.map((r) => `• ${r.rubro}: ${r.error}`).join('\n')}` : ''}${muestra}\n\nNo contacté a los negocios. Los prospectos y seguimientos quedaron en el CRM.`)
+      return enviarTexto(de, `🔎 *Prospección en ${ciudadNombre}*\n${resumen.join('\n')}\n\nTotal: *${encontrados} encontrados*, *${creados.length} nuevos guardados* (📱 *${conCelular.length} con celular*)${repetidos ? `, ${repetidos} repetidos omitidos` : ''}${yaEstan.length ? `, ${yaEstan.length} ya venden en Clasi Click` : ''}.${errores.length ? `\n\n⚠️ Errores:\n${errores.map((r) => `• ${r.rubro}: ${r.error}`).join('\n')}` : ''}${muestra}\n\nNo contacté a nadie: tocá el link 📱 y se abre tu WhatsApp con el mensaje listo para mandar. Todos quedaron en Admin → Captar tiendas.`)
     }
   }
 
