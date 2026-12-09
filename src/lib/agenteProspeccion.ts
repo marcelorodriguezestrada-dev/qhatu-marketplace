@@ -156,12 +156,24 @@ async function buscarGoogle(rubro: string, ciudadId: 'potosi' | 'la-paz', max: n
   return results
 }
 
+// Consulta liviana: un rectángulo de ~8 km alrededor del centro (mucho más
+// rápido que "around") y una sola condición por clave con los valores juntos.
 function queryOverpass(tags: TagsOSM | null, palabra: string, lat: string, lng: string) {
+  const la = Number(lat), ln = Number(lng), d = 0.075
+  const caja = `${(la - d).toFixed(4)},${(ln - d).toFixed(4)},${(la + d).toFixed(4)},${(ln + d).toFixed(4)}`
+  const limpia = palabra.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ ]/g, '')
   // Sin categoría conocida: negocios cuyo NOMBRE tiene la palabra (ej. "trufas").
   const clauses = tags
-    ? Object.entries(tags).flatMap(([key, values]) => (values || []).map((value) => `nwr(around:8000,${lat},${lng})["name"]["${key}"="${value}"];`))
-    : [`nwr(around:8000,${lat},${lng})["name"~"${palabra.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ ]/g, '')}",i]["shop"];`, `nwr(around:8000,${lat},${lng})["name"~"${palabra.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ ]/g, '')}",i]["amenity"];`]
-  return `[out:json][timeout:20];(${clauses.join('')});out tags center 250;`
+    ? Object.entries(tags).filter(([, v]) => v?.length).map(([key, values]) => `nwr["name"]["${key}"~"^(${values!.join('|')})$"];`)
+    : [`nwr["name"~"${limpia}",i]["shop"];`, `nwr["name"~"${limpia}",i]["amenity"];`]
+  return `[out:json][timeout:25][bbox:${caja}];(${clauses.join('')});out tags center 250;`
+}
+
+// Overpass a veces contesta 200 con una página de error (XHTML) en vez de
+// JSON: ej. "runtime error: Query timed out" o "rate_limited". Se saca el motivo.
+function errorOverpass(texto: string) {
+  const m = texto.match(/<strong[^>]*>\s*Error\s*<\/strong>\s*:?\s*([^<]+)/i) || texto.match(/<remark>\s*([^<]+)/i)
+  return (m?.[1] || texto.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 
 async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
@@ -171,19 +183,31 @@ async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: numb
   if (!tags && palabra.length < 4) throw new Error(`No sé qué tipo de negocio es “${rubro}”. Probá con otra palabra, ej. ropa, zapatos, celulares, restaurantes.`)
   const [lat, lng] = ciudadId === 'la-paz' ? ['-16.5000', '-68.1500'] : ['-19.5836', '-65.7531']
   const q = queryOverpass(tags, palabra, lat, lng)
-  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+  const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
   let lastError = ''
+  const inicio = Date.now()
   for (const server of servers) {
+    // El bot tiene 60 s para contestar: no se empieza otro servidor sin tiempo.
+    const queda = 40_000 - (Date.now() - inicio)
+    if (queda < 8_000) break
     try {
       const r = await fetch(server, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'ClasiClick/1.0 (prospeccion B2B)' },
         body: `data=${encodeURIComponent(q)}`,
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(Math.min(20_000, queda)),
         cache: 'no-store',
       })
-      if (!r.ok) { lastError = `Overpass respondió ${r.status}`; continue }
-      const d = await r.json()
+      const texto = await r.text()
+      if (!r.ok || !texto.trimStart().startsWith('{')) {
+        lastError = `el mapa respondió ${r.status}${texto ? `: ${errorOverpass(texto)}` : ''}`
+        continue // probar el siguiente servidor
+      }
+      const d = JSON.parse(texto)
+      if (!d.elements?.length && /runtime error|timed out|out of memory/i.test(String(d.remark || ''))) {
+        lastError = `el mapa no terminó la búsqueda: ${String(d.remark).slice(0, 160)}`
+        continue
+      }
       return (d.elements || []).map((el: any): Lugar | null => {
         const t = el.tags || {}
         const web = String(t.website || t['contact:website'] || '')
@@ -207,7 +231,7 @@ async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: numb
       lastError = String((err as Error)?.message || err)
     }
   }
-  throw new Error(lastError || 'No respondió el buscador de OpenStreetMap.')
+  throw new Error(`El buscador de mapas (OpenStreetMap) está saturado o no respondió (${lastError || 'sin respuesta'}). Probá de nuevo en unos minutos.`)
 }
 
 async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: 'potosi' | 'la-paz'): Promise<LeadCalificado[]> {
