@@ -355,9 +355,11 @@ function solicitudProspeccion(texto: string): { ciudad: 'potosi' | 'la-paz'; rub
     .replace(/\s+/g, ' ')
     .trim()
 
+  // "de ropa" → "ropa": se sacan las palabras sueltas del principio y del final.
+  const relleno = /^(?:(?:de|del|la|las|los|el|en|para|con|que|venden|vendan|vende|algunas?|algunos?|unas?|unos?|mas|más)\s+)+|(?:\s+(?:de|del|en|para|con|que|por))+$/g
   const rubros = limpio
     .split(/[,;]|\s+y\s+/)
-    .map((r) => r.trim())
+    .map((r) => r.trim().replace(relleno, '').trim())
     .filter((r) => r.length >= 3)
     .slice(0, 3)
 
