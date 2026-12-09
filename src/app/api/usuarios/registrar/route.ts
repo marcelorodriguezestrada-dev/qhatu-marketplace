@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sumarCampana } from '@/lib/campanasServer'
 import { getDb, getUsuarioDesdeRequest } from '@/lib/firebaseAdmin'
 import { numeroConCodigoPais, validarWhatsappPorPais } from '@/lib/validarWhatsapp'
+import { leerConfigRegistro } from '@/lib/configRegistro'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,13 +28,15 @@ export async function POST(req: NextRequest) {
     const db = getDb()
     const previo = await db.collection('usuarios').doc(usuario.uid).get()
     const yaExistia = previo.exists
+    // Registro simple (Admin → Usuarios → Registro): sin código por mail.
+    const { verificarEmail } = await leerConfigRegistro()
     await db.collection('usuarios').doc(usuario.uid).set(
       {
         celular: pais === 'BO' ? (celular || '').replace(/\D/g, '') : numeroConCodigoPais(celular || '', '54'),
         celularPais: pais,
         email: usuario.email,
         // Con Google el correo ya viene verificado; si ya estaba verificada, no se pierde.
-        emailVerificado: usuario.conGoogle || previo.data()?.emailVerificado === true,
+        emailVerificado: usuario.conGoogle || !verificarEmail || previo.data()?.emailVerificado === true,
         ...(yaExistia && previo.data()?.createdAt ? {} : { createdAt: new Date().toISOString() }),
         ...(campana ? { campana: String(campana).slice(0, 40) } : {}),
       },
@@ -41,7 +44,7 @@ export async function POST(req: NextRequest) {
     )
     // Cuenta nueva que llegó por una campaña de marketing.
     if (!yaExistia && campana) await sumarCampana(campana, { registros: 1 })
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ ok: true, verificarEmail })
   } catch (err) {
     console.error('POST /api/usuarios/registrar', err)
     return NextResponse.json({ error: 'No se pudo guardar el celular.' }, { status: 500 })

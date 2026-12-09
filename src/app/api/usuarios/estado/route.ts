@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getDb, getUsuarioDesdeRequest, getAuthAdmin } from '@/lib/firebaseAdmin'
 import { sincronizarDatosCuenta } from '@/lib/datosCuentaServer'
 import { entroConGoogle, estaVerificada } from '@/lib/verificacion'
+import { leerConfigRegistro } from '@/lib/configRegistro'
 
 // Se consulta en cada carga de página con sesión iniciada. Cuando la cuenta
 // ya está completa (verificada y con celular) la respuesta casi no cambia:
@@ -60,7 +61,8 @@ export async function GET(req: NextRequest) {
     // no tiene el código de verificación — no lo frenamos.
     if (usuario.cargaAdmin) return NextResponse.json({ emailVerificado: true, esPrueba, ...prueba })
 
-    const emailVerificado = estaVerificada(registro, datos)
+    // Con el registro simple activado, nadie queda trabado esperando el código.
+    const emailVerificado = estaVerificada(registro, datos) || !(await leerConfigRegistro()).verificarEmail
     // Con Google no pasó por el formulario de registro: le falta el
     // celular (obligatorio), que se le pide una sola vez en /login.
     const faltaCelular = entroConGoogle(registro) && !datos?.celular && !datos?.whatsapp

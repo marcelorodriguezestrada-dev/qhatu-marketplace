@@ -26,6 +26,7 @@ import ProductosDeTienda from '@/components/admin/ProductosDeTienda'
 import BotWhatsapp from '@/components/admin/BotWhatsapp'
 import ConsumoBase from '@/components/admin/ConsumoBase'
 import BaseDatos from '@/components/admin/BaseDatos'
+import ConfigRegistro from '@/components/admin/ConfigRegistro'
 import EdicionRapidaProductos from '@/components/admin/EdicionRapidaProductos'
 import AdminCaptacion from '@/components/admin/AdminCaptacion'
 import AdminFinanzas from '@/components/admin/AdminFinanzas'
@@ -3507,6 +3508,7 @@ export default function AdminPage() {
         </div>
       )}
 
+      {tab === 'usuarios' && <ConfigRegistro password={password} />}
       {tab === 'usuarios' && (
         <div>
           <CrearUsuario password={password} onCreado={() => cargarUsuarios()} />
