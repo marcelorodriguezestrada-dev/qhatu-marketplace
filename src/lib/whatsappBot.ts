@@ -526,7 +526,14 @@ function sanearCambios(c: any): Cambios {
 
 // ── Alta de tiendas (solo admin) ──
 
-const PIDE_ALTA = /^\s*((crear|creá|crea|agregar|agregá|registrar|dar de alta|alta( de)?)( una| un| la| el)?( nueva| nuevo)? (tienda|usuario|vendedor|vendedora|cuenta)|(nueva|nuevo|otra|otro) (tienda|usuario|vendedor|vendedora|cuenta)|(tienda|usuario|vendedor|vendedora|cuenta) (nueva|nuevo)|alta)\b[\s:,.-]*/i
+// Pedido de alta en cualquier forma: "creame una tienda X", "haceme un usuario",
+// "quiero crear una tienda", "dar de alta un vendedor", "tienda nueva X", "alta X"…
+const VERBO_ALTA = String.raw`(?:(?:quiero|quisiera|necesito|me\s+(?:pod[eé]s|puedes)|pod[eé]s|puedes|por\s+favor)\s+)?(?:cr[eé]a(?:me|le|nos|r)?|cre[aá]|ha(?:z|c[eé])(?:me|le)?|hac[eé]r|arm[aá](?:me|le|r)?|abr[ií](?:me|le|r)?|agreg[aá](?:me|le|r)?|registr[aá](?:me|le|r)?|d(?:a|ar|ame|ale|[aá]me|[aá]le)\s+de\s+alta|alta(?:\s+de)?)`
+const QUIEN_ALTA = '(?:tienda|usuario|usuaria|vendedor|vendedora|cuenta|negocio)'
+const PIDE_ALTA = new RegExp(
+  String.raw`^\s*(?:${VERBO_ALTA}(?:\s+(?:una|un|la|el|otra|otro))?(?:\s+(?:nueva|nuevo))?\s+${QUIEN_ALTA}(?:\s+(?:nueva|nuevo))?|(?:nueva|nuevo|otra|otro)\s+${QUIEN_ALTA}|${QUIEN_ALTA}\s+(?:nueva|nuevo)|alta)(?![a-záéíóúñ])[\s:,.-]*`,
+  'i'
+)
 
 // Saca los datos de la tienda del mensaje (y los suma a los que ya había).
 async function leerAlta(texto: string, previo: Alta | null): Promise<Alta> {
@@ -544,7 +551,7 @@ async function leerAlta(texto: string, previo: Alta | null): Promise<Alta> {
   const whatsapp = soloDigitos(ia?.whatsapp || texto.replace(/\S+@\S+/g, ' ').match(/\+?\d[\d\s()-]{7,}\d/)?.[0] || '')
   const ciudad = ciudades.some((c) => c.id === ia?.ciudad) ? String(ia.ciudad) : ''
   // Sin IA: en "nueva tienda Potoco, …" el nombre es lo primero después del pedido.
-  const primero = previo ? '' : texto.replace(PIDE_ALTA, '').split(/[,;\n]/)[0].trim()
+  const primero = previo ? '' : texto.replace(PIDE_ALTA, '').split(/[,;\n]/)[0].replace(/^(para|de|llamad[ao]|que se llame)\s+/i, '').replace(/[?¿!.]+$/, '').trim()
   const nombreSinIA = primero && !/@|\d{6,}/.test(primero) ? primero : ''
   const nuevo: Alta = { nombreNegocio: String(ia?.nombreNegocio || nombreSinIA).trim().slice(0, 80), nombre: String(ia?.nombre || '').trim().slice(0, 80), email, whatsapp, ciudad }
   return {
@@ -858,6 +865,10 @@ export async function procesarMensaje(m: MensajeWhatsapp) {
   if (admin && m.type !== 'image' && texto && (PIDE_ALTA.test(texto) || sesion.pendiente?.tipo === 'alta')) {
     const respuesta = await manejarAlta(de, texto, sesion, m.id, admin)
     if (respuesta !== null) return respuesta
+  }
+  // Solo los números de WHATSAPP_ADMINS dan de alta tiendas: a los demás se les dice por qué.
+  if (!admin && m.type !== 'image' && PIDE_ALTA.test(texto)) {
+    return enviarTexto(de, `Solo el administrador de Clasi Click puede crear tiendas por WhatsApp (este número, +${de}, no está como admin).\nPara abrir tu tienda registrate en ${SITE_URL}/vender`)
   }
   if (sesion.tiendaId && (admin || propias.some((t) => t.id === sesion.tiendaId))) {
     const d = await db().collection('vendedores').doc(sesion.tiendaId).get()
