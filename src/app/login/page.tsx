@@ -44,6 +44,17 @@ function destinoTrasLogin() {
   return v.startsWith('/') && !v.startsWith('//') ? v : '/'
 }
 
+// Ojo para mostrar/ocultar la contraseña (tachado = oculta).
+function OjoPassword({ abierto }: { abierto: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {!abierto && <path d="M3 3l18 18" />}
+    </svg>
+  )
+}
+
 export default function LoginPage() {
   const { usuario, emailVerificado, faltaCelular, login, registrarse, loginConGoogle, recuperarPassword, obtenerToken, logout, marcarEmailVerificado, marcarCelularListo } = useAuth()
   const router = useRouter()
@@ -55,6 +66,7 @@ export default function LoginPage() {
   const [modo, setModo] = useState<'login' | 'registro' | 'verificar' | 'recuperar' | 'celular'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [verPassword, setVerPassword] = useState(false)
   const [celular, setCelular] = useState('')
   // País del celular: arranca en el de la ciudad elegida (ej. Buenos Aires → Argentina).
   const { ciudadId } = useCiudad()
@@ -408,15 +420,28 @@ export default function LoginPage() {
           className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm mb-3"
         />
         {modo !== 'recuperar' && (
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Contraseña"
-            required
-            minLength={6}
-            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm mb-3"
-          />
+          <div className="relative mb-3">
+            <input
+              type={verPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Contraseña"
+              required
+              minLength={6}
+              autoComplete={modo === 'registro' ? 'new-password' : 'current-password'}
+              className="w-full pl-3.5 pr-11 py-2.5 rounded-lg border border-line font-body text-sm"
+            />
+            {/* 👁 Ver lo que se escribe (sobre todo al crear la cuenta). */}
+            <button
+              type="button"
+              onClick={() => setVerPassword((v) => !v)}
+              aria-label={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              title={verPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 text-inksoft bg-transparent border-none"
+            >
+              <OjoPassword abierto={verPassword} />
+            </button>
+          </div>
         )}
         {modo === 'registro' && (
           <CampoCelular pais={paisCel} onPais={setPaisCelular} celular={celular} onCelular={setCelular} />
