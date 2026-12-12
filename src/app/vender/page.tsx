@@ -16,6 +16,8 @@ import EstadisticasUsuario from '@/components/EstadisticasUsuario'
 import { useSeccionVendedor, claseSeccion, SidebarVendedor, MenuVendedorCelular, VolverCelular, type SeccionVendedor } from '@/components/vender/NavVendedor'
 import { ProductIcon } from '@/components/ProductIcon'
 import ModalIASuggestions from '@/components/ModalIASuggestions'
+import ElegirVariantes from '@/components/vender/ElegirVariantes'
+import { COLORES_RAPIDOS, TALLES_RAPIDOS, variantesDeProducto } from '@/lib/variantesProducto'
 import { gruposDe, nombreRubro } from '@/lib/arbolCategorias'
 import { useCategoriasProductos } from '@/lib/useCategoriasProductos'
 import { PUBLICOS_PRODUCTO, PUBLICO_PRODUCTO_FALLBACK, labelPublicoProducto } from '@/data/publicoProducto'
@@ -104,6 +106,11 @@ export default function VenderPage() {
   }, [categoriasProductos])
 
   const rubrosDeCategoriaSel = categoriasProductos.find((c) => c.id === categoriaProductoSel)?.rubros || []
+  // Qué pedir según el producto: talles solo en ropa/calzado, colores donde importan (ver src/lib/variantesProducto.ts).
+  const variantes = variantesDeProducto(categoriaProductoSel, rubro, rubrosDeCategoriaSel.find((r) => r.id === rubro)?.label || '')
+  // Si ya tiene algo cargado (ej. al editar) se muestra igual, para poder borrarlo.
+  const mostrarTalles = !!variantes.talles || !!tallesTexto.trim()
+  const mostrarColores = variantes.colores || !!coloresTexto.trim()
 
   // Perfil de cobro (QR/CBU propio) — con esto, quien te compre paga
   // directo a tu cuenta, no a una cuenta centralizada de la plataforma.
@@ -475,12 +482,19 @@ export default function VenderPage() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ imagenUrl: url }),
       }).then((r) => r.json())
+      // Lo que la IA vio en la foto completa los campos que estén vacíos.
+      if (d.nombre) setNombre((n) => n || d.nombre)
+      if (d.descripcion) setDescripcionLarga((t) => t || d.descripcion)
+      if (d.publico && PUBLICOS_PRODUCTO.some((p) => p.id === d.publico)) setPublico(d.publico)
       if (!d.rubroId) return
       setCategoriaProductoSel(d.categoriaId)
       setRubro(d.rubroId)
       const info = buscarRubroProducto(d.rubroId)
       setCategoriaDetectada(info ? `${info.categoriaLabel} › ${info.label}` : d.rubroId)
-      if (d.nombre) setNombre((n) => n || d.nombre)
+      // Colores solo si en ese tipo de producto importan (en un alimento, no).
+      if (Array.isArray(d.colores) && d.colores.length && variantesDeProducto(d.categoriaId, d.rubroId, info?.label || '').colores) {
+        setColoresTexto((c) => c || d.colores.slice(0, 4).join(', '))
+      }
     } catch {
       // Opcional: si falla, el vendedor elige a mano.
     } finally {
@@ -846,18 +860,147 @@ export default function VenderPage() {
 
       <form id="form-producto" onSubmit={publicar} className="bg-panel border border-line rounded-xl p-5 mb-8">
         <div className="font-body text-sm font-semibold text-ink mb-3">Nuevo producto</div>
+        <div className="mb-4">
+          <div className="font-body text-sm font-semibold text-ink">📷 1. Foto del producto</div>
+          <div className="font-body text-[11px] text-inksoft mb-2">Subila primero: la IA completa el nombre, la categoría, los colores y la descripción. Después revisá y cambiá lo que quieras.</div>
+          <div className="flex items-center gap-3 flex-wrap">
+            {(localPreviewUrl || imagenUrl) && (
+              <img
+                src={localPreviewUrl || imagenUrl}
+                alt="Vista previa"
+                loading="lazy"
+                decoding="async"
+                className="w-20 h-20 object-cover rounded-lg border border-line"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
+              />
+            )}
+            <div>
+              <label className={`inline-flex items-center gap-2 px-4 py-3 rounded-lg border-2 border-dashed border-teal bg-tealsoft text-teal font-body text-sm font-semibold cursor-pointer ${subiendoImagen ? 'opacity-60' : ''}`}>
+                📷 {imagenUrl || localPreviewUrl ? 'Cambiar foto' : 'Sacar o elegir foto'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => subirImagen(e.target.files?.[0] || null)}
+                  disabled={subiendoImagen}
+                  className="hidden"
+                />
+              </label>
+              {subiendoImagen && <div className="font-body text-xs text-maroon mt-1">Subiendo imagen...</div>}
+              {detectandoCategoria && <div className="font-body text-xs text-teal mt-1">🔎 Detectando la categoría por la foto...</div>}
+              {!detectandoCategoria && categoriaDetectada && <div className="font-body text-xs text-teal mt-1">✨ Categoría elegida: {categoriaDetectada} (podés cambiarla arriba)</div>}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={previewRemoveBg}
+                disabled={!lastFile || processingPreview}
+                className="px-3 py-1 rounded-md border font-body text-xs"
+              >
+                {processingPreview ? '🪄 Quitando el fondo…' : '🪄 Quitar fondo con IA (ver antes)'}
+              </button>
+            </div>
+          </div>
+          <div className="flex items-center gap-3 mt-2">
+            <label className="font-body text-[13px] flex items-center gap-2">
+              <input type="checkbox" checked={removerFondo} onChange={(e) => setRemoverFondo(e.target.checked)} />
+              <span className="font-body text-[11px] text-inksoft">Quitar el fondo con IA al subir (fondo blanco)</span>
+            </label>
+          </div>
+        </div>
+
+        {previewProcessedUrl && (
+          <div className="mt-3 p-3 border rounded-lg bg-white/50">
+            <div className="font-body text-sm font-semibold mb-2">Previsualización sin fondo</div>
+            <div className="flex items-center gap-3">
+              <img src={previewProcessedUrl} alt="Preview sin fondo" loading="lazy" decoding="async" className="w-20 h-20 object-contain rounded-md border" />
+              <div className="flex flex-col gap-2">
+                <button onClick={applyPreviewAsImage} className="px-3 py-1 rounded-md bg-maroon text-white text-sm">Usar esta imagen</button>
+                <button onClick={() => setPreviewProcessedUrl(null)} className="px-3 py-1 rounded-md border text-sm">Cerrar</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="font-body text-sm font-semibold text-ink mb-1.5">✏️ 2. Datos del producto</div>
         <input
           value={nombre}
           onChange={(e) => setNombre(e.target.value)}
           placeholder="Nombre del producto"
           className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm mb-3"
         />
-        <input
-          value={descripcionCorta}
-          onChange={(e) => setDescripcionCorta(e.target.value)}
-          placeholder="Descripción corta (ej: Botines de cuero, talle 38)"
-          className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm mb-3"
-        />
+        <div className="mb-3">
+          <input
+            type="number"
+            value={precio}
+            onChange={(e) => setPrecio(e.target.value)}
+            placeholder={`Precio en ${PAIS_TIENDA.simboloMoneda}`}
+            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <select
+            value={categoriaProductoSel}
+            onChange={(e) => {
+              const catId = e.target.value
+              setCategoriaProductoSel(catId)
+              setCategoriaTocada(true)
+              setCategoriaDetectada('')
+              const cat = categoriasProductos.find((c) => c.id === catId)
+              setRubro(cat?.rubros[0]?.id || '')
+            }}
+            className="px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
+          >
+            {categoriasProductos.map((c) => (
+              <option key={c.id} value={c.id}>{c.label}</option>
+            ))}
+          </select>
+          <select
+            value={rubro}
+            onChange={(e) => { setRubro(e.target.value); setCategoriaTocada(true); setCategoriaDetectada('') }}
+            className="px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
+          >
+            {/* Rubros sueltos de la categoría y, debajo, cada subcategoría con los suyos. */}
+            {rubrosDeCategoriaSel.filter((r) => !r.grupoId).map((r) => (
+              <option key={r.id} value={r.id}>{r.label}</option>
+            ))}
+            {gruposDe({ id: '', label: '', rubros: rubrosDeCategoriaSel }).map((g) => (
+              <optgroup key={g.id} label={g.label}>
+                {g.rubros.map((r) => (
+                  <option key={r.id} value={r.id}>{r.label}{r.label === 'Otros' ? ` (${g.label})` : ''}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </div>
+        {(detectandoCategoria || categoriaDetectada) && (
+          <div className="font-body text-[12px] -mt-1.5 mb-3 text-teal">
+            {detectandoCategoria ? '🔎 Mirando la foto para elegir la categoría...' : `✨ Categoría detectada por la foto: ${categoriaDetectada}. Si no es, cambiala arriba.`}
+          </div>
+        )}
+        {variantes.publico && (
+          <div className="mb-3">
+            <div className="font-body text-xs text-inksoft mb-1.5">¿Para quién es?</div>
+          <select
+            value={publico}
+            onChange={(e) => setPublico(e.target.value)}
+            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
+          >
+            {PUBLICOS_PRODUCTO.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </div>
+        )}
+        <div className="mb-3">
+          <div className="font-body text-sm font-semibold text-ink mb-1.5">📝 Descripción</div>
+          <textarea
+            value={descripcionLarga}
+            onChange={(e) => setDescripcionLarga(e.target.value)}
+            placeholder="Detalles: material, estado, envío, medidas, etc."
+            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm min-h-[100px]"
+          />
+        </div>
+
         <div className="flex gap-2 mb-3">
           <button
             type="button"
@@ -902,69 +1045,39 @@ export default function VenderPage() {
             setShowModalIA(false)
           }}
         />
-        <div className="mb-3">
-          <select
-            value={publico}
-            onChange={(e) => setPublico(e.target.value)}
-            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
-          >
-            {PUBLICOS_PRODUCTO.map((p) => (
-              <option key={p.id} value={p.id}>{p.label}</option>
-            ))}
-          </select>
-        </div>
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <select
-            value={categoriaProductoSel}
-            onChange={(e) => {
-              const catId = e.target.value
-              setCategoriaProductoSel(catId)
-              setCategoriaTocada(true)
-              setCategoriaDetectada('')
-              const cat = categoriasProductos.find((c) => c.id === catId)
-              setRubro(cat?.rubros[0]?.id || '')
-            }}
-            className="px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
-          >
-            {categoriasProductos.map((c) => (
-              <option key={c.id} value={c.id}>{c.label}</option>
-            ))}
-          </select>
-          <select
-            value={rubro}
-            onChange={(e) => { setRubro(e.target.value); setCategoriaTocada(true); setCategoriaDetectada('') }}
-            className="px-3.5 py-2.5 rounded-lg border border-line font-body text-sm bg-panel"
-          >
-            {/* Rubros sueltos de la categoría y, debajo, cada subcategoría con los suyos. */}
-            {rubrosDeCategoriaSel.filter((r) => !r.grupoId).map((r) => (
-              <option key={r.id} value={r.id}>{r.label}</option>
-            ))}
-            {gruposDe({ id: '', label: '', rubros: rubrosDeCategoriaSel }).map((g) => (
-              <optgroup key={g.id} label={g.label}>
-                {g.rubros.map((r) => (
-                  <option key={r.id} value={r.id}>{r.label}{r.label === 'Otros' ? ` (${g.label})` : ''}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        {(detectandoCategoria || categoriaDetectada) && (
-          <div className="font-body text-[12px] -mt-1.5 mb-3 text-teal">
-            {detectandoCategoria ? '🔎 Mirando la foto para elegir la categoría...' : `✨ Categoría detectada por la foto: ${categoriaDetectada}. Si no es, cambiala arriba.`}
-          </div>
-        )}
-        <div className="mb-3">
-          <input
-            type="number"
-            value={precio}
-            onChange={(e) => setPrecio(e.target.value)}
-            placeholder={`Precio en ${PAIS_TIENDA.simboloMoneda}`}
-            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
+        {mostrarTalles && (
+          <ElegirVariantes
+            titulo={variantes.talles === 'calzado' ? '📏 Números que tenés' : '📏 Talles que tenés'}
+            ayuda="Tocá los que tenés disponibles."
+            opciones={TALLES_RAPIDOS[variantes.talles || 'ropa']}
+            valor={tallesTexto}
+            onCambio={setTallesTexto}
           />
-        </div>
-        <div className="font-body text-[11px] text-inksoft -mt-2 mb-3">
-          ¿No está el rubro que buscás? Agregalo desde /admin → pestaña &quot;Categorías de productos&quot; y va a aparecer acá.
-        </div>
+        )}
+        {mostrarColores && (
+          <ElegirVariantes titulo="🎨 Colores" ayuda="Opcional: tocá los colores que tenés." opciones={COLORES_RAPIDOS} valor={coloresTexto} onCambio={setColoresTexto} />
+        )}
+        <div className="mb-4">
+            <div className="font-body text-xs text-inksoft mb-1.5">Stock (unidades)</div>
+            <input
+              type="number"
+              min={0}
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              placeholder="Sin control"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
+            />
+            <div className="font-body text-[10px] text-inksoft mt-1">Se descuenta solo con cada venta. Vacío = no se controla.</div>
+          </div>
+        <details className="mb-4 border border-line rounded-lg bg-panelalt" open={!!editingId}>
+          <summary className="cursor-pointer px-3.5 py-2.5 font-body text-sm font-semibold text-ink">⚙️ Más opciones (opcional)</summary>
+          <div className="px-3.5 pt-1 pb-1">
+        <input
+          value={descripcionCorta}
+          onChange={(e) => setDescripcionCorta(e.target.value)}
+          placeholder="Descripción corta (ej: Botines de cuero, talle 38)"
+          className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm mb-3"
+        />
         <div className="mb-3">
           <input
             type="number"
@@ -977,38 +1090,6 @@ export default function VenderPage() {
             Dejalo vacío si no tenés descuento. Si lo completás, tiene que ser mayor al precio actual.
           </div>
         </div>
-        <div className="mb-3">
-          <div className="font-body text-xs text-inksoft mb-1.5">Descripción detallada</div>
-          <textarea
-            value={descripcionLarga}
-            onChange={(e) => setDescripcionLarga(e.target.value)}
-            placeholder="Detalles: material, estado, envío, medidas, etc."
-            className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm min-h-[100px]"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <div>
-            <div className="font-body text-xs text-inksoft mb-1.5">Talles (opcional)</div>
-            <input
-              value={tallesTexto}
-              onChange={(e) => setTallesTexto(e.target.value)}
-              placeholder="36, 37, 38, 39"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
-            />
-          </div>
-          <div>
-            <div className="font-body text-xs text-inksoft mb-1.5">Colores (opcional)</div>
-            <input
-              value={coloresTexto}
-              onChange={(e) => setColoresTexto(e.target.value)}
-              placeholder="Marrón, Negro"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
-            />
-          </div>
-        </div>
-        <div className="font-body text-[11px] text-inksoft mb-3 -mt-2">Separá cada uno con comas.</div>
-
         <div className="grid grid-cols-2 gap-3 mb-4">
           <div>
             <div className="font-body text-xs text-inksoft mb-1.5">Materiales (opcional)</div>
@@ -1028,18 +1109,6 @@ export default function VenderPage() {
               onChange={(e) => setCompraMinima(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
             />
-          </div>
-          <div>
-            <div className="font-body text-xs text-inksoft mb-1.5">Stock (unidades)</div>
-            <input
-              type="number"
-              min={0}
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
-              placeholder="Sin control"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-line font-body text-sm"
-            />
-            <div className="font-body text-[10px] text-inksoft mt-1">Se descuenta solo con cada venta. Vacío = no se controla.</div>
           </div>
         </div>
         <div className="mb-4">
@@ -1064,53 +1133,6 @@ export default function VenderPage() {
             {plan === 'premium'
               ? 'Tu producto aparece destacado y arriba del catálogo.'
               : 'Tu producto se publica como estándar.'}
-          </div>
-        </div>
-
-        <div className="mb-4">
-          <div className="font-body text-xs text-inksoft mb-1.5">Foto del producto</div>
-          <div className="flex items-center gap-3 flex-wrap">
-            {(localPreviewUrl || imagenUrl) && (
-              <img
-                src={localPreviewUrl || imagenUrl}
-                alt="Vista previa"
-                loading="lazy"
-                decoding="async"
-                className="w-14 h-14 object-cover rounded-lg border border-line"
-                onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }}
-              />
-            )}
-            <div>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => subirImagen(e.target.files?.[0] || null)}
-                disabled={subiendoImagen}
-                className="font-body text-xs"
-              />
-              {subiendoImagen && <div className="font-body text-xs text-maroon mt-1">Subiendo imagen...</div>}
-              {detectandoCategoria && <div className="font-body text-xs text-teal mt-1">🔎 Detectando la categoría por la foto...</div>}
-              {!detectandoCategoria && categoriaDetectada && <div className="font-body text-xs text-teal mt-1">✨ Categoría elegida: {categoriaDetectada} (podés cambiarla arriba)</div>}
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={previewRemoveBg}
-                disabled={!lastFile || processingPreview}
-                className="px-3 py-1 rounded-md border font-body text-xs"
-              >
-                {processingPreview ? '🪄 Quitando el fondo…' : '🪄 Quitar fondo con IA (ver antes)'}
-              </button>
-            </div>
-          </div>
-          <div className="flex items-center gap-3 mt-2">
-            <label className="font-body text-[13px] flex items-center gap-2">
-              <input type="checkbox" checked={removerFondo} onChange={(e) => setRemoverFondo(e.target.checked)} />
-              <span className="font-body text-[11px] text-inksoft">Quitar el fondo con IA al subir (fondo blanco)</span>
-            </label>
-          </div>
-          <div className="font-body text-[11px] text-inksoft mt-1.5">
-            Opcional — si no subís foto, se usa el ícono que elijas abajo. Si la remoción falla, se sube la imagen original.
           </div>
         </div>
 
@@ -1170,19 +1192,7 @@ export default function VenderPage() {
           )}
         </div>
 
-        {previewProcessedUrl && (
-          <div className="mt-3 p-3 border rounded-lg bg-white/50">
-            <div className="font-body text-sm font-semibold mb-2">Previsualización sin fondo</div>
-            <div className="flex items-center gap-3">
-              <img src={previewProcessedUrl} alt="Preview sin fondo" loading="lazy" decoding="async" className="w-20 h-20 object-contain rounded-md border" />
-              <div className="flex flex-col gap-2">
-                <button onClick={applyPreviewAsImage} className="px-3 py-1 rounded-md bg-maroon text-white text-sm">Usar esta imagen</button>
-                <button onClick={() => setPreviewProcessedUrl(null)} className="px-3 py-1 rounded-md border text-sm">Cerrar</button>
-              </div>
-            </div>
-          </div>
-        )}
-
+        <div className="font-body text-xs text-inksoft mb-1.5">Ícono (solo si no subís foto)</div>
         <div className="flex gap-2 mb-4 flex-wrap">
           {ICONOS.map((i) => (
             <button
@@ -1197,6 +1207,8 @@ export default function VenderPage() {
             </button>
           ))}
         </div>
+          </div>
+        </details>
         {error && <div className="font-body text-xs text-maroon mb-3">{error}</div>}
         <div className="flex gap-2">
           <button
