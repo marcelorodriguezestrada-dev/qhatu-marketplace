@@ -35,7 +35,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ rubroId: null })
   }
   const rubroId = r.rubroId
-  if (!rubroId) return NextResponse.json({ rubroId: null, nombre: r.nombre })
+  // Lo que se ve en la foto: para completar el formulario de Vender (solo los campos vacíos).
+  const extra = { nombre: r.nombre, colores: r.colores || [], descripcion: r.descripcion || '', publico: r.publico || null }
+  if (!rubroId) return NextResponse.json({ rubroId: null, ...extra })
   const categoriaId = categorias.find((c) => c.rubros.some((x) => x.id === rubroId))?.id
-  return NextResponse.json({ rubroId, categoriaId, nombre: r.nombre })
+  return NextResponse.json({ rubroId, categoriaId, ...extra })
 }
