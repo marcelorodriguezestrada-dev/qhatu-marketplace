@@ -227,6 +227,9 @@ export default function AdminPage() {
   // sus productos y perfiles profesionales (null = ninguna abierta).
   const [usuarioExpandidoId, setUsuarioExpandidoId] = useState<string | null>(null)
   const [buscarUsuario, setBuscarUsuario] = useState('')
+  // Filtros de Usuarios: ciudad (la de su tienda, o la asignada) y tipo (tiendas / compradores).
+  const [filtroCiudadUsuario, setFiltroCiudadUsuario] = useState('')
+  const [filtroTipoUsuario, setFiltroTipoUsuario] = useState<'' | 'tiendas' | 'compradores'>('')
   const [metricas, setMetricas] = useState<any>(null)
   const [cargandoMetricas, setCargandoMetricas] = useState(false)
   // Línea de tiempo de la pestaña Métricas: qué período se ve
@@ -1523,6 +1526,24 @@ export default function AdminPage() {
     if (tab === 'metricas' && !metricas) cargarMetricas()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, autenticado])
+
+  // Ciudad de un usuario: la de su tienda si tiene, si no la que le asignó el admin.
+  function ciudadDeUsuario(u: any): string {
+    const tienda = vendedoresAdmin.find((v) => v.id === u.uid)
+    // La guardada tal cual (una ciudad agregada desde el admin, ej. Buenos Aires, no se confunde con Potosí).
+    return tienda ? String(tienda.ciudad || ciudadDe(tienda)) : u.ciudadAsignada || ''
+  }
+  // Es tienda si tiene nombre de negocio o productos publicados.
+  const esTiendaUsuario = (u: any) => !!vendedoresAdmin.find((v) => v.id === u.uid)?.nombreNegocio || productos.some((p) => p.vendedorId === u.uid)
+  function pasaFiltroUsuario(u: any) {
+    if (filtroTipoUsuario === 'tiendas' && !esTiendaUsuario(u)) return false
+    if (filtroTipoUsuario === 'compradores' && esTiendaUsuario(u)) return false
+    if (filtroCiudadUsuario && (filtroCiudadUsuario === '-' ? !!ciudadDeUsuario(u) : ciudadDeUsuario(u) !== filtroCiudadUsuario)) return false
+    const q = buscarUsuario.trim().toLowerCase()
+    if (!q) return true
+    const tienda = vendedoresAdmin.find((v) => v.id === u.uid)?.nombreNegocio || ''
+    return (u.email || '').toLowerCase().includes(q) || (u.nombre || '').toLowerCase().includes(q) || tienda.toLowerCase().includes(q)
+  }
 
   if (!autenticado) {
     return (
@@ -3519,22 +3540,38 @@ export default function AdminPage() {
             <div className="font-body text-sm font-semibold text-ink">
               Usuarios registrados {usuarios.length > 0 && <span className="text-inksoft font-normal">({usuarios.length})</span>}
             </div>
-            <input
-              type="text"
-              value={buscarUsuario}
-              onChange={(e) => setBuscarUsuario(e.target.value)}
-              placeholder="Buscar por email o nombre..."
-              className="px-3 py-1.5 rounded-md border border-line font-body text-xs w-64 max-w-full"
-            />
+            <div className="flex items-center gap-2 flex-wrap">
+              <select value={filtroTipoUsuario} onChange={(e) => setFiltroTipoUsuario(e.target.value as any)} className="px-2 py-1.5 rounded-md border border-line font-body text-xs bg-panel" aria-label="Tipo de usuario">
+                <option value="">Todos</option>
+                <option value="tiendas">🏪 Solo tiendas</option>
+                <option value="compradores">🛒 Solo compradores</option>
+              </select>
+              <select value={filtroCiudadUsuario} onChange={(e) => setFiltroCiudadUsuario(e.target.value)} className="px-2 py-1.5 rounded-md border border-line font-body text-xs bg-panel" aria-label="Ciudad">
+                <option value="">📍 Todas las ciudades</option>
+                {Array.from(new Set(usuarios.map(ciudadDeUsuario).filter(Boolean))).sort().map((c) => (
+                  <option key={c} value={c}>{buscarCiudad(c).nombre}</option>
+                ))}
+                <option value="-">Sin ciudad</option>
+              </select>
+              <input
+                type="text"
+                value={buscarUsuario}
+                onChange={(e) => setBuscarUsuario(e.target.value)}
+                placeholder="Buscar por email, nombre o tienda..."
+                className="px-3 py-1.5 rounded-md border border-line font-body text-xs w-64 max-w-full"
+              />
+            </div>
           </div>
+          {(filtroCiudadUsuario || filtroTipoUsuario || buscarUsuario.trim()) && (
+            <div className="font-body text-xs text-inksoft mb-2">
+              Mostrando {usuarios.filter(pasaFiltroUsuario).length} de {usuarios.length}
+              <button type="button" onClick={() => { setFiltroCiudadUsuario(''); setFiltroTipoUsuario(''); setBuscarUsuario('') }} className="ml-2 underline bg-transparent border-none p-0 text-inksoft">quitar filtros</button>
+            </div>
+          )}
           {cargandoUsuarios && <div className="font-body text-sm text-inksoft">Cargando...</div>}
           {!cargandoUsuarios && usuarios.length === 0 && <div className="font-body text-sm text-inksoft">Todavía no hay usuarios registrados.</div>}
           {usuarios
-            .filter((u) => {
-              const q = buscarUsuario.trim().toLowerCase()
-              if (!q) return true
-              return (u.email || '').toLowerCase().includes(q) || (u.nombre || '').toLowerCase().includes(q)
-            })
+            .filter(pasaFiltroUsuario)
             .map((u) => {
               const productosDelUsuario = productos.filter((p) => p.vendedorId === u.uid)
               const profesionalesDelUsuario = profesionales.filter((p) => p.solicitanteUid === u.uid)
