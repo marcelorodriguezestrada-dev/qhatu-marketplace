@@ -3,6 +3,10 @@
     {
       "path": "/api/turnos/recordatorios-automaticos",
       "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/agentes/cron",
+      "schedule": "0 13 * * *"
     }
   ]
 }

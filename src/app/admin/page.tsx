@@ -26,6 +26,7 @@ import ProductosDeTienda from '@/components/admin/ProductosDeTienda'
 import BotWhatsapp from '@/components/admin/BotWhatsapp'
 import ConsumoBase from '@/components/admin/ConsumoBase'
 import BaseDatos from '@/components/admin/BaseDatos'
+import AgentesCentro from '@/components/admin/AgentesCentro'
 import ConfigRegistro from '@/components/admin/ConfigRegistro'
 import EdicionRapidaProductos from '@/components/admin/EdicionRapidaProductos'
 import AdminCaptacion from '@/components/admin/AdminCaptacion'
@@ -116,10 +117,11 @@ function BadgePrioridad({ pr }: { pr: { puntaje: number; motivo?: string } }) {
   )
 }
 
-type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base'
+type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes'
 
 const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'inicio', icono: '🏠', label: 'Inicio', ayuda: 'Resumen y QR de cobro', grupo: 'General' },
+  { id: 'agentes', icono: '🤖', label: 'Agentes', ayuda: 'Qué hacen, reportes y tareas programadas', grupo: 'General' },
   { id: 'pedidos', icono: '🧾', label: 'Pedidos', ayuda: 'Pagos, preparación y entregas', grupo: 'Ventas' },
   { id: 'reparto', icono: '🛵', label: 'Reparto', ayuda: 'Entregas del día por zona', grupo: 'Ventas' },
   { id: 'cupones', icono: '🎟️', label: 'Cupones', ayuda: 'Promos y campañas', grupo: 'Ventas' },
@@ -4099,6 +4101,7 @@ export default function AdminPage() {
 
       {tab === 'consumo' && <ConsumoBase password={password} />}
       {tab === 'base' && <BaseDatos password={password} />}
+      {tab === 'agentes' && <AgentesCentro password={password} />}
 
       {tab === 'metricas' && (
         <div>
