@@ -624,7 +624,17 @@ async function manejarAlta(de: string, texto: string, sesion: Sesion, mensajeId:
     }
   }
   if (!pend && !PIDE_ALTA.test(texto)) return null
-  const datos = await leerAlta(texto, pend)
+  // Respuesta directa a la pregunta que hizo el bot: se toma tal cual, sin IA
+  // (si no, "Alejandra look" terminaba como nombre de la persona).
+  const corto = texto.trim().replace(/^(se llama|el nombre es|nombre:?|la tienda se llama|tienda:?)\s+/i, '').replace(/[.!]+$/, '').trim()
+  const respondeNombre = !!pend && !pend.nombreNegocio && corto.length >= 2 && corto.length <= 60 && !/@|\d{6,}/.test(corto) && !PIDE_ALTA.test(texto)
+  const emailSuelto = texto.match(/[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}/i)?.[0]
+  const respondeEmail = !!pend && !!pend.nombreNegocio && !pend.email && !!emailSuelto && texto.trim().split(/\s+/).length <= 2
+  const datos = respondeNombre
+    ? { ...pend!, nombreNegocio: corto.slice(0, 80) }
+    : respondeEmail
+      ? { ...pend!, email: emailSuelto!.toLowerCase() }
+      : await leerAlta(texto, pend)
   const completa = Boolean(datos.nombreNegocio && datos.email)
   const idAuditoria = completa ? (auditoriaId || mensajeId) : undefined
   await guardarSesion(de, { pendiente: { tipo: 'alta', datos, ...(idAuditoria ? { auditoriaId: idAuditoria } : {}) } })
