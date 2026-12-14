@@ -1,5 +1,6 @@
 import type { CategoriaProducto } from '@/lib/arbolCategorias'
 import { puntuarRubros, type RubroPlano } from '@/lib/armarPlanilla'
+import { fetchIA } from '@/lib/medidorIA'
 
 const norm = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
@@ -35,7 +36,7 @@ let listaCache: { at: number; ids: string[] } | null = null
 async function modelosDeLaCuenta(): Promise<string[] | null> {
   if (listaCache && Date.now() - listaCache.at < 10 * 60 * 1000) return listaCache.ids
   try {
-    const r = await fetch('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` } })
+    const r = await fetchIA('https://api.groq.com/openai/v1/models', { headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` } })
     if (!r.ok) return null
     const d = await r.json()
     const ids: string[] = (d.data || []).filter((m: any) => m && m.active !== false).map((m: any) => String(m.id))
@@ -78,7 +79,7 @@ async function groq(cuerpo: Record<string, unknown>): Promise<any> {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), 25000)
   try {
-    const res = await fetch(URL_GROQ, { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(cuerpo) })
+    const res = await fetchIA(URL_GROQ, { method: 'POST', signal: ctrl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(cuerpo) })
     if (res.status === 429) throw new LimiteIA('Límite de la IA por minuto')
     if (!res.ok) {
       const txt = (await res.text()).slice(0, 300)
@@ -148,7 +149,7 @@ async function modelosGemini(): Promise<string[]> {
   let ids: string[] | null = geminiCache && Date.now() - geminiCache.at < 10 * 60 * 1000 ? geminiCache.ids : null
   if (!ids) {
     try {
-      const r = await fetch(`${URL_GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': String(process.env.GEMINI_API_KEY) } })
+      const r = await fetchIA(`${URL_GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': String(process.env.GEMINI_API_KEY) } })
       if (r.ok) {
         const d = await r.json()
         ids = (d.models || [])
@@ -184,7 +185,7 @@ async function visionGemini(imagen: string, texto: string, maxTokens: number): P
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), 40000)
     try {
-      const res = await fetch(`${URL_GEMINI}/models/${model}:generateContent`, {
+      const res = await fetchIA(`${URL_GEMINI}/models/${model}:generateContent`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

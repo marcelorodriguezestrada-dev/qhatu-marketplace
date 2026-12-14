@@ -4,6 +4,7 @@ import { leerDiasUsuario } from '@/lib/estadisticasUsuario'
 import { formatoMoneda, paisDeCiudad } from '@/lib/mercado'
 import { guiaIdioma } from '@/lib/estiloRegional'
 import { SITE_URL } from '@/lib/sitio'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Bot de WhatsApp → preguntas sobre la tienda ("¿cuánto stock tengo del
 // buzo?", "resumen", "¿cómo me fue esta semana?", "¿qué pedidos tengo?",
@@ -105,7 +106,7 @@ export async function datosDeTienda(tienda: { id: string; nombreNegocio?: string
 export async function responderConsulta(pregunta: string, datos: string, ciudadId: string): Promise<string | null> {
   if (!process.env.GROQ_API_KEY) return null
   try {
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const r = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
       body: JSON.stringify({

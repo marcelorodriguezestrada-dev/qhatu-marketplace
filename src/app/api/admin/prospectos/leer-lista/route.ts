@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { leerListaPegada, type FilaPegada } from '@/lib/prospectos'
 import { esClaveAdmin } from '@/lib/adminAuth'
+import { fetchIA } from '@/lib/medidorIA'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
   const apiKey = process.env.GROQ_API_KEY
   if (apiKey) {
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({

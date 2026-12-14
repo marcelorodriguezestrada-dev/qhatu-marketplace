@@ -23,6 +23,7 @@ import { leerDiasUsuario } from '@/lib/estadisticasUsuario'
 import { proximasFechas, type FechaAdmin } from '@/lib/fechasEspeciales'
 import { prospectarNegocios } from '@/lib/agenteProspeccion'
 import { linkWhatsapp } from '@/lib/prospectos'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Bot de WhatsApp de Clasi Click: el vendedor (o el admin) le escribe al
 // número del bot y se cargan o cambian productos en su tienda.
@@ -418,7 +419,7 @@ async function groqJSON(prompt: string, max = 1500): Promise<any | null> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
-    const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const r = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },

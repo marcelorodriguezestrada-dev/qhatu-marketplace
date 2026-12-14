@@ -27,6 +27,7 @@ import BotWhatsapp from '@/components/admin/BotWhatsapp'
 import ConsumoBase from '@/components/admin/ConsumoBase'
 import BaseDatos from '@/components/admin/BaseDatos'
 import AgentesCentro from '@/components/admin/AgentesCentro'
+import ConsumoIA from '@/components/admin/ConsumoIA'
 import ConfigRegistro from '@/components/admin/ConfigRegistro'
 import EdicionRapidaProductos from '@/components/admin/EdicionRapidaProductos'
 import AdminCaptacion from '@/components/admin/AdminCaptacion'
@@ -117,7 +118,7 @@ function BadgePrioridad({ pr }: { pr: { puntaje: number; motivo?: string } }) {
   )
 }
 
-type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes'
+type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes' | 'consumo-ia'
 
 const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'inicio', icono: '🏠', label: 'Inicio', ayuda: 'Resumen y QR de cobro', grupo: 'General' },
@@ -140,6 +141,7 @@ const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'metricas', icono: '📊', label: 'Métricas', ayuda: 'Números del sitio', grupo: 'Números' },
   { id: 'analitica', icono: '📈', label: 'Analítica', ayuda: 'Eventos y recuperación de compras', grupo: 'Números' },
   { id: 'consumo', icono: '🔋', label: 'Consumo de la base', ayuda: 'Qué gasta las lecturas gratis y pausar', grupo: 'Números' },
+  { id: 'consumo-ia', icono: '🧠', label: 'Consumo de IA', ayuda: 'Tokens gastados y límite por día', grupo: 'Números' },
 ]
 const IDS_ADMIN = SECCIONES_ADMIN.map((s) => s.id)
 
@@ -4139,6 +4141,7 @@ export default function AdminPage() {
       {tab === 'consumo' && <ConsumoBase password={password} />}
       {tab === 'base' && <BaseDatos password={password} />}
       {tab === 'agentes' && <AgentesCentro password={password} />}
+      {tab === 'consumo-ia' && <ConsumoIA password={password} />}
 
       {tab === 'metricas' && (
         <div>

@@ -4,6 +4,7 @@ import { todasLasCiudades } from '@/data/ciudades'
 import { cargarCiudadesServidor } from '@/lib/ciudadesServer'
 import { esClaveAdmin } from '@/lib/adminAuth'
 import { pedidoBase, camposPorRubro, type PedidoProductos } from '@/lib/pedirProductos'
+import { fetchIA } from '@/lib/medidorIA'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
   if (!apiKey) return NextResponse.json({ ...base, ia: false })
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({

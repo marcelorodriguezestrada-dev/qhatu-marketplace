@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { fetchIA } from '@/lib/medidorIA'
 
 export const dynamic = 'force-dynamic'
 
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
           imagenUrl: imagenUrl || '',
           descripcion: descripcionLarga || '',
         }
-        const r = await fetch(groqUrl, {
+        const r = await fetchIA(groqUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
