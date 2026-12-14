@@ -2,6 +2,7 @@ import { getDb } from '@/lib/firebaseAdmin'
 import { codigoCampana } from '@/lib/campanas'
 import { buscarCiudad } from '@/data/ciudades'
 import { CONFIG_POR_DEFECTO, OBJETIVOS_PUBLICACION, REDES_LANZAMIENTO, faseDe, fasesLanzamiento, sanearConfig, sanearPublicacion, type ConfigLanzamiento, type Publicacion } from '@/lib/lanzamiento'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Plan de lanzamiento en Firestore: config/lanzamiento y la colección
 // publicacionesMarketing. Solo servidor.
@@ -50,7 +51,7 @@ export async function calendarioIA(cfg: ConfigLanzamiento, desde: string, dias: 
     return `${iso} (${d.toLocaleDateString('es-BO', { weekday: 'long', timeZone: 'UTC' })}, fase ${faseDe(cfg.fecha, iso).label})`
   }).join('\n')
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -103,7 +104,7 @@ export async function recomendacionesIA(reporte: any): Promise<{ resumen: string
     ultimos7dias: reporte.serie.slice(-7).map((s: any) => ({ dia: s.dia, visitas: s.visitas, compras: s.pedidos })),
   }
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({

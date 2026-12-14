@@ -5,6 +5,7 @@ import { SITE_URL } from '@/lib/anuncioPublico'
 import { cuposRestantes, estrategiaBase, type EstrategiaProspecto, type PlanCampana } from '@/lib/prospectos'
 import { leerCampana } from '@/lib/prospectosServer'
 import { esClaveAdmin } from '@/lib/adminAuth'
+import { fetchIA } from '@/lib/medidorIA'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ async function groqJSON(system: string, user: string, maxTokens: number): Promis
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({

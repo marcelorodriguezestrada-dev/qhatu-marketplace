@@ -1,6 +1,7 @@
 import { buscarCiudad } from '@/data/ciudades'
 import { guiaIdioma } from '@/lib/estiloRegional'
 import { sanearHistorialLaboral, sanearIdiomas, type PuestoLaboral, type Idioma } from '@/lib/cvEstandar'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Pre-filtro de moderación con IA (API de Groq, gratis — mismo
 // proveedor que ya usa la app de consultorio). Esto NO reemplaza tu
@@ -37,7 +38,7 @@ export async function evaluarConIA(contenido: string): Promise<ResultadoModeraci
   if (!apiKey) return null
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -95,7 +96,7 @@ export async function categorizarAnuncio(contenido: string, rubros: { id: string
     'Respondé SOLO JSON válido, sin backticks: {"rubroId": "el-id-exacto-de-la-lista" | null}'
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -207,7 +208,7 @@ export async function extraerDatosCV(textoCV: string): Promise<DatosCVExtraidos 
   if (!apiKey || !textoCV || !textoCV.trim()) return null
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -292,7 +293,7 @@ export async function mejorarPuestoLaboral(datos: { cargo: string; empresa: stri
     `Lo que hacía (con sus palabras):\n${datos.texto}`
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -368,7 +369,7 @@ export async function sugerirMatcheosIA(
   const contenido = `ANUNCIOS:\n${listaAnuncios}\n\nPROFESIONALES:\n${listaProfesionales}`
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -435,7 +436,7 @@ export async function contieneInsultos(comentario: string): Promise<boolean> {
   if (!apiKey) return false
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -481,7 +482,7 @@ async function puntuarConIA(lineas: { id: string; linea: string }[], systemPromp
   for (let i = 0; i < lineas.length; i += 25) {
     const contenido = lineas.slice(i, i + 25).map((l) => `${l.id} | ${l.linea}`).join('\n')
     try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST',
         headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
@@ -586,7 +587,7 @@ export async function responderPreguntaProductoIA(
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -638,7 +639,7 @@ export async function textoMarketingIA(datos: string, red: string, tono: string,
     tiktok: 'Descripción de TikTok: 1 o 2 líneas con gancho, precio y 5 a 8 hashtags (incluí #fyp y locales).',
   }
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -683,7 +684,7 @@ export async function reescribirMarketingIA(base: string, red: string, tono: str
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -724,7 +725,7 @@ export async function textosVolanteIA(idea: string, ciudadId: string, temas: str
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
@@ -775,7 +776,7 @@ export async function generarEtiquetasBusquedaIA(p: {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), 6000)
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       signal: ctrl.signal,
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -831,7 +832,7 @@ export async function estrategiaMarketingIA(datos: string, dias: number, ciudadI
   const apiKey = process.env.GROQ_API_KEY
   if (!apiKey) return null
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    const res = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({

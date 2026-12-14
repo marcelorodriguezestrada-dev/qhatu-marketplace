@@ -1,6 +1,7 @@
 import { getDb } from '@/lib/firebaseAdmin'
 import { buscarCiudad } from '@/data/ciudades'
 import { hoyBolivia, numeroWhatsapp, type Prospecto } from '@/lib/prospectos'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Celular boliviano (591 + 6/7 + 7 dígitos): tiene WhatsApp. Un fijo (2xxxxxxx…) no.
 export const esCelular = (telefono: string) => /^591[67]\d{7}$/.test(numeroWhatsapp(telefono))
@@ -254,7 +255,7 @@ async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: 'po
   const lista = lugares.map((l, i) =>
     `${i + 1}. ${l.nombre} | ${l.direccion} | teléfono: ${l.telefono || 'sin dato'} | web: ${l.web || 'sin web'} | redes: ${l.redes || 'sin dato'} | valoración: ${l.calificacion ?? 'sin dato'} | reseñas: ${l.resenas ?? 'sin dato'}`
   ).join('\n')
-  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const r = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
     body: JSON.stringify({

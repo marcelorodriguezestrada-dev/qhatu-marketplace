@@ -1,3 +1,5 @@
+import { fetchIA } from '@/lib/medidorIA'
+
 // Quitar el fondo de una foto de producto con Gemini (GEMINI_API_KEY): se le
 // pide la MISMA foto con el producto sobre fondo blanco. Es un modelo que
 // edita imágenes (redibuja), así que el vendedor siempre ve el resultado
@@ -21,7 +23,7 @@ async function modelos(): Promise<string[]> {
   let ids = cache && Date.now() - cache.at < 10 * 60_000 ? cache.ids : null
   if (!ids) {
     try {
-      const r = await fetch(`${URL_GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': String(process.env.GEMINI_API_KEY) } })
+      const r = await fetchIA(`${URL_GEMINI}/models?pageSize=200`, { headers: { 'x-goog-api-key': String(process.env.GEMINI_API_KEY) } })
       if (r.ok) {
         const d = await r.json()
         ids = (d.models || [])
@@ -56,7 +58,7 @@ export async function fondoBlanco(original: Buffer): Promise<Buffer> {
     const ctrl = new AbortController()
     const t = setTimeout(() => ctrl.abort(), queda)
     try {
-      const res = await fetch(`${URL_GEMINI}/models/${model}:generateContent`, {
+      const res = await fetchIA(`${URL_GEMINI}/models/${model}:generateContent`, {
         method: 'POST',
         signal: ctrl.signal,
         headers: { 'content-type': 'application/json', 'x-goog-api-key': key },

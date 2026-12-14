@@ -4,6 +4,7 @@ import { diaBolivia } from '@/lib/fechaBolivia'
 import { buscarCiudad, ciudadDe } from '@/data/ciudades'
 import { formatoMoneda, paisDeCiudad } from '@/lib/mercado'
 import { SITE_URL } from '@/lib/sitio'
+import { fetchIA } from '@/lib/medidorIA'
 
 // Agente de Marketing → tarea "Publicidad viral": mira las estadísticas de
 // los últimos días (vistas, carrito, contactos por WhatsApp y ventas de cada
@@ -112,7 +113,7 @@ export async function generarPublicidad(ranking: ProductoRanking[], redes: strin
   const lista = ranking
     .map((p, i) => `${i + 1}. ${p.nombre} | ${p.precio} | tienda ${p.tienda || '—'} | ${buscarCiudad(p.ciudad).nombre} (${buscarCiudad(p.ciudad).pais === 'AR' ? 'Argentina: voseo' : 'Bolivia: tuteo cercano'}) | últimos días: ${p.vistas} vistas, ${p.carrito} al carrito, ${p.contactos} consultas por WhatsApp, ${p.vendidas} vendidas`)
     .join('\n')
-  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const r = await fetchIA('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
     body: JSON.stringify({

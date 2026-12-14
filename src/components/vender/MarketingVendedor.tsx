@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth'
 import { formatoMoneda, paisDeCiudad } from '@/lib/mercado'
 import TarjetaPublicacion from '@/components/marketing/TarjetaPublicacion'
 import EstrategiaIA, { type ArmarPublicacion } from '@/components/vender/EstrategiaIA'
+import GuionesVideo from '@/components/vender/GuionesVideo'
 import { v } from '@/lib/estiloRegional'
 import { REDES_MARKETING, TONOS_MARKETING, linkProducto, pctDescuento, textoPlantilla } from '@/lib/marketing'
 
@@ -245,6 +246,8 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
   return (
     <div className="grid gap-5">
       <EstrategiaIA productos={activos} precio={precio} onArmar={armarDesdeEstrategia} />
+
+      <GuionesVideo productos={activos} precio={precio} />
 
       <div ref={crearRef} className="bg-panel border border-line rounded-xl p-5 scroll-mt-4">
         <div className="font-body text-sm font-semibold text-ink mb-1">📣 Crear publicación para redes</div>
