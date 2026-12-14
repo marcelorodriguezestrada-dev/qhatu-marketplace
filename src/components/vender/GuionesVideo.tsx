@@ -80,7 +80,7 @@ export default function GuionesVideo({ productos, precio }: { productos: any[]; 
   }
 
   return (
-    <div className="bg-panel border border-line rounded-xl p-5">
+    <div className="bg-panel border border-line rounded-xl p-5 min-w-0">
       <div className="font-body text-sm font-semibold text-ink mb-1">🎬 Guiones para videos virales</div>
       <div className="font-body text-[12px] text-inksoft mb-4">
         Elegí hasta {MAX} productos, la red y el estilo: la IA te arma 3 guiones escena por escena para filmar con el celular.
@@ -88,11 +88,12 @@ export default function GuionesVideo({ productos, precio }: { productos: any[]; 
       </div>
 
       <div className="font-body text-xs font-semibold text-ink mb-1.5">1. Productos ({elegidos.length}/{MAX})</div>
-      <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
+      {/* Grilla que se acomoda al ancho (una fila infinita desbordaba la pantalla). */}
+      <div className="grid gap-2 mb-3 max-h-72 overflow-y-auto pr-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(92px, 1fr))' }}>
         {productos.map((p) => {
           const si = elegidos.includes(p.id)
           return (
-            <button key={p.id} type="button" onClick={() => alternar(p.id)} aria-pressed={si} className={`shrink-0 w-24 text-left rounded-lg border p-1.5 ${si ? 'border-maroon bg-maroonsoft' : 'border-line bg-panel'}`}>
+            <button key={p.id} type="button" onClick={() => alternar(p.id)} aria-pressed={si} className={`min-w-0 text-left rounded-lg border p-1.5 ${si ? 'border-maroon bg-maroonsoft' : 'border-line bg-panel'}`}>
               {(p.thumbUrl || p.imagenUrl) && <img src={p.thumbUrl || p.imagenUrl} alt="" className="w-full h-16 object-cover rounded-md mb-1" />}
               <div className="font-body text-[11px] text-ink leading-tight line-clamp-2">{p.nombre}</div>
               <div className="font-body text-[10px] text-inksoft">{precio(p)}</div>

@@ -39,6 +39,7 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
   const [publicaciones, setPublicaciones] = useState<any[] | null>(null)
   const [orden, setOrden] = useState<'recientes' | 'precio-menor' | 'precio-mayor' | 'nombre'>('recientes')
   const [desdeEstrategia, setDesdeEstrategia] = useState(false)
+  const [pestana, setPestana] = useState<'publicar' | 'videos' | 'estrategia' | 'resultados' | 'catalogo'>('publicar')
   const crearRef = useRef<HTMLDivElement>(null)
 
   // En el orden en que se eligieron (el 1° es el de la imagen).
@@ -112,7 +113,9 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
     setCampana(null)
     setError('')
     setDesdeEstrategia(true)
-    crearRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    // De la estrategia a la pestaña de publicación, ya cargada.
+    setPestana('publicar')
+    setTimeout(() => crearRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
 
   function alternar(id: string) {
@@ -243,12 +246,38 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
     )
   }
 
+  // Pestañas: una cosa a la vez (antes todo estaba apilado y confundía).
+  const PESTANAS: { id: typeof pestana; label: string; ayuda: string }[] = [
+    { id: 'publicar', label: '📣 Publicación', ayuda: 'Texto e imagen para tus redes' },
+    { id: 'videos', label: '🎬 Videos', ayuda: 'Guiones para TikTok y Reels' },
+    { id: 'estrategia', label: '🎯 Estrategia', ayuda: 'Plan de 7 días y fechas especiales' },
+    { id: 'resultados', label: '📊 Resultados', ayuda: 'Qué publicaste y cuánto vendió' },
+    { id: 'catalogo', label: '🛍️ Catálogo e ideas', ayuda: 'Tu link para WhatsApp y consejos' },
+  ]
+
   return (
-    <div className="grid gap-5">
-      <EstrategiaIA productos={activos} precio={precio} onArmar={armarDesdeEstrategia} />
+    <div className="grid gap-4 min-w-0" style={{ gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      <div className="bg-panel border border-line rounded-xl p-2 grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))' }} role="tablist" aria-label="Secciones de marketing">
+        {PESTANAS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={pestana === t.id}
+            onClick={() => setPestana(t.id)}
+            className={`min-w-0 text-left px-3 py-2 rounded-lg border ${pestana === t.id ? 'border-ink bg-ink text-white' : 'border-line bg-panelalt text-ink'}`}
+          >
+            <div className="font-body text-sm font-semibold">{t.label}</div>
+            <div className={`font-body text-[10px] leading-tight ${pestana === t.id ? 'text-white/70' : 'text-inksoft'}`}>{t.ayuda}</div>
+          </button>
+        ))}
+      </div>
 
-      <GuionesVideo productos={activos} precio={precio} />
+      {pestana === 'estrategia' && <EstrategiaIA productos={activos} precio={precio} onArmar={armarDesdeEstrategia} />}
 
+      {pestana === 'videos' && <GuionesVideo productos={activos} precio={precio} />}
+
+      {pestana === 'publicar' && (
       <div ref={crearRef} className="bg-panel border border-line rounded-xl p-5 scroll-mt-4">
         <div className="font-body text-sm font-semibold text-ink mb-1">📣 Crear publicación para redes</div>
         {desdeEstrategia && !texto && (
@@ -410,8 +439,12 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
         )}
       </div>
 
-      <TusPublicaciones publicaciones={publicaciones} precio={(n) => formatoMoneda(n, paisDeCiudad(ciudad.id))} onGuardar={guardarDetalle} />
+      )}
 
+      {pestana === 'resultados' && <TusPublicaciones publicaciones={publicaciones} precio={(n) => formatoMoneda(n, paisDeCiudad(ciudad.id))} onGuardar={guardarDetalle} />}
+
+      {pestana === 'catalogo' && (
+      <>
       <div className="bg-panel border border-line rounded-xl p-5">
         <div className="font-body text-sm font-semibold text-ink mb-1">🛍️ Tu catálogo para WhatsApp</div>
         <div className="font-body text-[12px] text-inksoft mb-3">Un solo link con todos tus productos. Mandalo a tus contactos o ponelo en tu estado y en la bio de Instagram.</div>
@@ -445,6 +478,8 @@ export default function MarketingVendedor({ misProductos, tienda, irA, ciudadTie
           ))}
         </div>
       </div>
+      </>
+      )}
     </div>
   )
 }
