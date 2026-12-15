@@ -28,6 +28,7 @@ import ConsumoBase from '@/components/admin/ConsumoBase'
 import BaseDatos from '@/components/admin/BaseDatos'
 import AgentesCentro from '@/components/admin/AgentesCentro'
 import ConsumoIA from '@/components/admin/ConsumoIA'
+import Comunicados from '@/components/admin/Comunicados'
 import ConfigRegistro from '@/components/admin/ConfigRegistro'
 import EdicionRapidaProductos from '@/components/admin/EdicionRapidaProductos'
 import AdminCaptacion from '@/components/admin/AdminCaptacion'
@@ -118,7 +119,7 @@ function BadgePrioridad({ pr }: { pr: { puntaje: number; motivo?: string } }) {
   )
 }
 
-type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes' | 'consumo-ia'
+type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes' | 'consumo-ia' | 'comunicados'
 
 const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'inicio', icono: '🏠', label: 'Inicio', ayuda: 'Resumen y QR de cobro', grupo: 'General' },
@@ -133,6 +134,7 @@ const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'anuncios', icono: '📢', label: 'Anuncios', ayuda: 'Clasificados, importar y Facebook', grupo: 'Contenido' },
   { id: 'banners', icono: '🖼️', label: 'Banners y portada', ayuda: 'Qué se ve en la portada', grupo: 'Contenido' },
   { id: 'usuarios', icono: '👥', label: 'Usuarios', ayuda: 'Crear, editar, contraseñas', grupo: 'Personas' },
+  { id: 'comunicados', icono: '📢', label: 'Comunicados', ayuda: 'Capacitaciones e inauguraciones por app, email y WhatsApp', grupo: 'Personas' },
   { id: 'categorias', icono: '🗂️', label: 'Categorías', ayuda: 'Rubros de servicios', grupo: 'Configuración' },
   { id: 'categorias-productos', icono: '🏷️', label: 'Categorías de productos', ayuda: 'Rubros de productos', grupo: 'Configuración' },
   { id: 'zonas', icono: '📍', label: 'Envíos y checkout', ayuda: 'Opciones del checkout, zonas y mapa de costos', grupo: 'Configuración' },
@@ -4142,6 +4144,7 @@ export default function AdminPage() {
       {tab === 'base' && <BaseDatos password={password} />}
       {tab === 'agentes' && <AgentesCentro password={password} />}
       {tab === 'consumo-ia' && <ConsumoIA password={password} />}
+      {tab === 'comunicados' && <Comunicados password={password} />}
 
       {tab === 'metricas' && (
         <div>
