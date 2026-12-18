@@ -29,6 +29,7 @@ import BaseDatos from '@/components/admin/BaseDatos'
 import AgentesCentro from '@/components/admin/AgentesCentro'
 import ConsumoIA from '@/components/admin/ConsumoIA'
 import Comunicados from '@/components/admin/Comunicados'
+import CrecimientoUsuarios from '@/components/admin/CrecimientoUsuarios'
 import ConfigRegistro from '@/components/admin/ConfigRegistro'
 import EdicionRapidaProductos from '@/components/admin/EdicionRapidaProductos'
 import AdminCaptacion from '@/components/admin/AdminCaptacion'
@@ -119,7 +120,7 @@ function BadgePrioridad({ pr }: { pr: { puntaje: number; motivo?: string } }) {
   )
 }
 
-type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes' | 'consumo-ia' | 'comunicados'
+type TabAdmin = 'inicio' | 'pedidos' | 'productos' | 'servicios' | 'anuncios' | 'usuarios' | 'reparto' | 'banners' | 'categorias' | 'categorias-productos' | 'metricas' | 'cupones' | 'analitica' | 'marketing' | 'zonas' | 'captacion' | 'finanzas' | 'consumo' | 'base' | 'agentes' | 'consumo-ia' | 'comunicados' | 'crecimiento'
 
 const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'inicio', icono: '🏠', label: 'Inicio', ayuda: 'Resumen y QR de cobro', grupo: 'General' },
@@ -140,6 +141,7 @@ const SECCIONES_ADMIN: ItemSeccion<TabAdmin>[] = [
   { id: 'zonas', icono: '📍', label: 'Envíos y checkout', ayuda: 'Opciones del checkout, zonas y mapa de costos', grupo: 'Configuración' },
   { id: 'base', icono: '🗄️', label: 'Base de datos', ayuda: 'Ver, editar y eliminar datos (con papelera)', grupo: 'Configuración' },
   { id: 'finanzas', icono: '💰', label: 'Finanzas', ayuda: 'Ingresos, gastos y reporte', grupo: 'Números' },
+  { id: 'crecimiento', icono: '👥', label: 'Nuevos usuarios', ayuda: 'Registros por día y detalle', grupo: 'Números' },
   { id: 'metricas', icono: '📊', label: 'Métricas', ayuda: 'Números del sitio', grupo: 'Números' },
   { id: 'analitica', icono: '📈', label: 'Analítica', ayuda: 'Eventos y recuperación de compras', grupo: 'Números' },
   { id: 'consumo', icono: '🔋', label: 'Consumo de la base', ayuda: 'Qué gasta las lecturas gratis y pausar', grupo: 'Números' },
@@ -4145,6 +4147,7 @@ export default function AdminPage() {
       {tab === 'agentes' && <AgentesCentro password={password} />}
       {tab === 'consumo-ia' && <ConsumoIA password={password} />}
       {tab === 'comunicados' && <Comunicados password={password} />}
+      {tab === 'crecimiento' && <CrecimientoUsuarios password={password} />}
 
       {tab === 'metricas' && (
         <div>
