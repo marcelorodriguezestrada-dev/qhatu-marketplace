@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { esClaveAdmin } from '@/lib/adminAuth'
 import { prospectarNegocios } from '@/lib/agenteProspeccion'
+import { buscarCiudad, esCiudadId } from '@/data/ciudades'
+import { cargarCiudadesServidor } from '@/lib/ciudadesServer'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,14 +11,15 @@ export async function POST(req: NextRequest) {
   if (!(await esClaveAdmin(pw))) return NextResponse.json({ error: 'Contraseña de administrador inválida.' }, { status: 401 })
   const b = await req.json().catch(() => ({}))
   const rubro = String(b.rubro || '').trim().slice(0, 80)
-  const ciudad = b.ciudad === 'la-paz' ? 'la-paz' : 'potosi'
+  await cargarCiudadesServidor().catch(() => null)
+  const ciudad = esCiudadId(b.ciudad) ? String(b.ciudad) : 'potosi'
   const max = Math.min(20, Math.max(1, Number(b.max) || 12))
   if (!rubro) return NextResponse.json({ error: 'Indicá el rubro a buscar.' }, { status: 400 })
 
   try {
     const resultado = await prospectarNegocios(rubro, ciudad, max)
     if (!resultado.encontrados) {
-      return NextResponse.json({ error: `No encontré negocios de ${rubro} en ${ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}.` }, { status: 404 })
+      return NextResponse.json({ error: `No encontré negocios de ${rubro} en ${buscarCiudad(ciudad).nombre}.` }, { status: 404 })
     }
     return NextResponse.json({
       ok: true,

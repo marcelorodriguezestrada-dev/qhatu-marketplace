@@ -1,5 +1,5 @@
 import { getDb, getAuthAdmin } from '@/lib/firebaseAdmin'
-import { buscarCiudad, ciudadDe } from '@/data/ciudades'
+import { buscarCiudad, ciudadDe, todasLasCiudades } from '@/data/ciudades'
 import { cargarCiudadesServidor } from '@/lib/ciudadesServer'
 import { construirArbolCategoriasProductos } from '@/lib/categoriasProductosServer'
 import { CATEGORIAS_PRODUCTOS_BASE } from '@/data/categoriasProductos'
@@ -345,15 +345,18 @@ async function productosDe(tiendaId: string): Promise<Producto[]> {
 
 const normal = (t: string) => t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
 
-function solicitudProspeccion(texto: string): { ciudad: 'potosi' | 'la-paz'; rubros: string[] } | null {
+function solicitudProspeccion(texto: string): { ciudad: string; rubros: string[] } | null {
   const normalizado = texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9,; ]+/g, ' ').replace(/\s+/g, ' ').trim()
   const esComando = /\b(busca|buscar|buscame|prospeccion|prospecta|prospectar|encontra|encontrar|barre|clientes potenciales)\b/.test(normalizado)
   if (!esComando) return null
 
-  const ciudad = /\bla paz\b|\bla-paz\b/.test(normalizado) ? 'la-paz' : 'potosi'
+  // La ciudad nombrada (cualquiera de la lista: Potosí, La Paz/El Alto, Sucre…); si no dice, Potosí.
+  const sinTilde = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const nombres = todasLasCiudades().map((c) => ({ id: c.id, n: sinTilde(c.nombre) }))
+  const ciudad = /\bel alto\b/.test(normalizado) ? 'la-paz' : nombres.find((c) => new RegExp(`\\b${c.n}\\b`).test(normalizado))?.id || 'potosi'
   const limpio = normalizado
     .replace(/\b(busca|buscar|buscame|prospeccion|prospecta|prospectar|encontra|encontrar|barre|clientes potenciales|clientes|negocios|tiendas|negocio|tienda|por rubro|por zona|zona|en la ciudad|en ciudad|de la ciudad|por favor|ejemplo|ej)\b/g, ' ')
-    .replace(/\b(?:(?:en|de)\s+)?(la paz|potosi|bolivia)\b/g, ' ')
+    .replace(new RegExp(`\\b(?:(?:en|de)\\s+)?(${['bolivia', 'el alto', ...nombres.map((c) => c.n)].join('|')})\\b`, 'g'), ' ')
     .replace(/\s+/g, ' ')
     .trim()
 

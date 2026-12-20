@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { MapaProspectos } from '@/components/admin/MapaProspectos'
 import type { Caja, PuntoMapa } from '@/components/admin/MapaProspectosCliente'
-import { CIUDADES } from '@/data/ciudades'
+import { CIUDADES, buscarCiudad } from '@/data/ciudades'
 import { useTodasLasCiudades } from '@/lib/ciudad'
 import { generarPassword } from '@/components/admin/CrearUsuario'
 import PedirProductosIA from '@/components/admin/PedirProductosIA'
@@ -145,7 +145,7 @@ function TiendaProspecto({ p, password, onCreada }: { p: Prospecto; password: st
       </div>
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <button type="button" onClick={crear} disabled={creando || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || clave.length < 6} className="px-3.5 py-2 rounded-lg border-none bg-teal text-white font-body text-xs font-semibold disabled:opacity-40">{creando ? 'Creando…' : `🏪 Crear tienda “${p.nombre}”`}</button>
-        <span className="font-body text-[11px] text-inksoft">Tienda: {p.nombre} · {p.ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}{esCelular(p.whatsapp) ? ` · WhatsApp ${p.whatsapp}` : ''}</span>
+        <span className="font-body text-[11px] text-inksoft">Tienda: {p.nombre} · {buscarCiudad(p.ciudad || 'potosi').nombre}{esCelular(p.whatsapp) ? ` · WhatsApp ${p.whatsapp}` : ''}</span>
       </div>
       {error && <div className="font-body text-xs text-maroon mt-1.5">{error}</div>}
     </div>
@@ -181,7 +181,7 @@ function GuionLlamada({ guion, telefono }: { guion: { paso: string; decir: strin
 
 export default function AdminCaptacion({ password }: { password: string }) {
   const ciudadesTodas = useTodasLasCiudades()
-  const [ciudad, setCiudad] = useState<'potosi' | 'la-paz'>('potosi')
+  const [ciudad, setCiudad] = useState<string>('potosi')
   const [prospectos, setProspectos] = useState<Prospecto[]>([])
   const [campana, setCampana] = useState<Campana>(CAMPANA_DEFECTO)
   const [editandoCampana, setEditandoCampana] = useState(false)
@@ -221,7 +221,7 @@ export default function AdminCaptacion({ password }: { password: string }) {
   }
   useEffect(() => { cargar() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  function cambiarCiudad(c: 'potosi' | 'la-paz') {
+  function cambiarCiudad(c: string) {
     setCiudad(c)
     const x = ciudadesTodas.find((y) => y.id === c)!
     setCentro([x.centro.lat, x.centro.lng])
@@ -405,7 +405,7 @@ export default function AdminCaptacion({ password }: { password: string }) {
               <a href={linkWhatsapp(t.telefono, mensajeInicialBase({ ...t, ciudad, contacto: '' }, campana, quedan, SITIO))} target="_blank" rel="noopener noreferrer" className="px-2 py-1 rounded bg-[#25D366] !text-white font-semibold no-underline">💬 WhatsApp</a>
             )}
             <button type="button" disabled={guardando} onClick={() => guardarProspecto({ nombre: t.nombre, rubro: t.rubro, whatsapp: numeroWhatsapp(t.telefono) ? t.telefono : '', direccion: t.direccion, lat: t.lat, lng: t.lng, redes: t.web, osmId: t.osmId, origen: 'mapa' })} className="px-2 py-1 rounded border border-teal bg-white text-teal font-semibold">➕ Guardar prospecto</button>
-            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${t.nombre} ${ciudad === 'la-paz' ? 'La Paz' : 'Potosí'} Bolivia`)}`} target="_blank" rel="noopener noreferrer" className="px-2 py-1 rounded border border-line bg-white text-ink no-underline">🔎 Ver en Google</a>
+            <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${t.nombre} ${buscarCiudad(ciudad).nombre} ${buscarCiudad(ciudad).pais === 'AR' ? 'Argentina' : 'Bolivia'}`)}`} target="_blank" rel="noopener noreferrer" className="px-2 py-1 rounded border border-line bg-white text-ink no-underline">🔎 Ver en Google</a>
           </div>
         </div>
       ),
@@ -524,7 +524,7 @@ export default function AdminCaptacion({ password }: { password: string }) {
         {marcandoFila != null && <div className="font-body text-xs text-teal font-semibold mb-2">📍 Tocá en el mapa dónde está “{filasLista.find((f) => f.key === marcandoFila)?.nombre}”.</div>}
         {pegando && (
           <div className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
-            <div className="font-body text-sm font-semibold text-ink mb-1">📋 Pegar lista de tiendas ({ciudad === 'la-paz' ? 'La Paz' : 'Potosí'})</div>
+            <div className="font-body text-sm font-semibold text-ink mb-1">📋 Pegar lista de tiendas ({buscarCiudad(ciudad).nombre})</div>
             <div className="font-body text-[11px] text-inksoft mb-2">Pegá la tabla o la lista como la tengas (de una planilla, de un chat o de otra IA): nombre, dirección y teléfono. La IA la ordena, la ubico en el mapa y te queda armada la lista para WhatsApp con su seguimiento.</div>
             {!filasLista.length ? (
               <>
@@ -593,7 +593,7 @@ export default function AdminCaptacion({ password }: { password: string }) {
 
         {formAbierto && (
           <div className="mt-4 border-t border-line pt-4">
-            <div className="font-body text-sm font-semibold text-ink mb-2">➕ Nuevo prospecto ({ciudad === 'la-paz' ? 'La Paz' : 'Potosí'})</div>
+            <div className="font-body text-sm font-semibold text-ink mb-2">➕ Nuevo prospecto ({buscarCiudad(ciudad).nombre})</div>
             <div className="grid sm:grid-cols-2 gap-2">
               <input value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} placeholder="Nombre de la tienda *" className={inp} />
               <input value={form.rubro} onChange={(e) => setForm({ ...form, rubro: e.target.value })} placeholder="Rubro (ej. Ropa, Calzado)" className={inp} />
@@ -727,7 +727,7 @@ export default function AdminCaptacion({ password }: { password: string }) {
                         nombre={p.nombre}
                         contacto={p.contacto}
                         rubro={p.rubro}
-                        ciudad={p.ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}
+                        ciudad={buscarCiudad(p.ciudad || 'potosi').nombre}
                         whatsapp={p.whatsapp}
                         onEnviado={() => actualizar(p.id, { registrar: '📦 Se le pidieron productos y precios (WhatsApp)' } as any)}
                       />

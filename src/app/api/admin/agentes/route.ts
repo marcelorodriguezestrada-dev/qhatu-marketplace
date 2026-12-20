@@ -3,6 +3,7 @@ import { esClaveAdmin } from '@/lib/adminAuth'
 import { getDb } from '@/lib/firebaseAdmin'
 import { INVENTARIO_AGENTES } from '@/lib/agenteOrquestador'
 import { TIPOS_TAREA, agenteDeEvento, ejecutarTarea, leerTareas, type Frecuencia, type TipoTarea } from '@/lib/agentesCentro'
+import { esCiudadId } from '@/data/ciudades'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -61,7 +62,7 @@ function sanearTarea(b: any) {
       cuantos: Math.min(15, Math.max(1, Number(params.cuantos) || 4)),
       ...(Array.isArray(params.redes) ? { redes: params.redes.map(String).slice(0, 5) } : {}),
       ...(params.rubro ? { rubro: String(params.rubro).slice(0, 60) } : {}),
-      ...(params.ciudad ? { ciudad: params.ciudad === 'la-paz' ? 'la-paz' : 'potosi' } : {}),
+      ...(params.ciudad ? { ciudad: esCiudadId(params.ciudad) ? String(params.ciudad) : 'potosi' } : {}),
     },
   }
 }

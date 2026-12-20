@@ -15,7 +15,7 @@ import { CENTRO_POTOSI, ZONAS_ENVIO_POTOSI } from './zonasPotosi'
 //   Cruz, así que eso solo SUGIERE la ciudad; nunca se filtra sin que la
 //   persona la confirme.
 
-// Potosí y La Paz vienen de acá; las que agrega el admin (Admin → Inicio
+// Potosí, La Paz y Sucre vienen de acá; las que agrega el admin (Admin → Inicio
 // → Ciudades, ej. Buenos Aires) se guardan en config/ciudades y se suman
 // en tiempo de ejecución con registrarCiudades().
 export type CiudadId = string
@@ -72,6 +72,23 @@ const ZONAS_LA_PAZ: ZonaCiudad[] = [
   { nombre: 'El Alto — Senkata', lat: -16.5601, lng: -68.2003, grupo: 'El Alto' },
 ]
 
+// Zonas de Sucre. Coordenadas aproximadas para arrancar; se ajustan
+// cuando se definan las tarifas de envío.
+const ZONAS_SUCRE: ZonaCiudad[] = [
+  { nombre: 'Centro (Plaza 25 de Mayo)', lat: -19.0476, lng: -65.2596, grupo: 'Centro' },
+  { nombre: 'Mercado Central', lat: -19.0449, lng: -65.2588, grupo: 'Centro' },
+  { nombre: 'Parque Bolívar', lat: -19.0397, lng: -65.2626, grupo: 'Centro' },
+  { nombre: 'Recoleta', lat: -19.0538, lng: -65.2534, grupo: 'Centro' },
+  { nombre: 'San Roque', lat: -19.0391, lng: -65.2537, grupo: 'Centro' },
+  { nombre: 'Mercado Campesino', lat: -19.0318, lng: -65.2547, grupo: 'Norte' },
+  { nombre: 'Terminal de buses', lat: -19.0345, lng: -65.2559, grupo: 'Norte' },
+  { nombre: 'Barrio Petrolero', lat: -19.0294, lng: -65.2650, grupo: 'Norte' },
+  { nombre: 'Villa Charcas', lat: -19.0222, lng: -65.2720, grupo: 'Norte' },
+  { nombre: 'Lajastambo', lat: -19.0129, lng: -65.2612, grupo: 'Norte' },
+  { nombre: 'El Tejar', lat: -19.0447, lng: -65.2725, grupo: 'Oeste' },
+  { nombre: 'Villa Armonía', lat: -19.0612, lng: -65.2479, grupo: 'Sur' },
+]
+
 export const CIUDADES: Ciudad[] = [
   {
     id: 'potosi',
@@ -96,6 +113,19 @@ export const CIUDADES: Ciudad[] = [
     zonas: ZONAS_LA_PAZ,
     regionesIP: ['L'],
     ciudadesIP: ['la paz', 'el alto', 'nuestra senora de la paz', 'viacha', 'achocalla'],
+  },
+  {
+    id: 'sucre',
+    nombre: 'Sucre',
+    pais: 'BO',
+    departamento: 'Chuquisaca',
+    centro: { lat: -19.0476, lng: -65.2596, nombre: 'Plaza 25 de Mayo' },
+    // Arranca cerrada: se abre desde Admin → Inicio → Ciudades.
+    activa: false,
+    envioClasiClick: false,
+    zonas: ZONAS_SUCRE,
+    regionesIP: ['H'],
+    ciudadesIP: ['sucre', 'yotala'],
   },
 ]
 
@@ -219,6 +249,7 @@ export function sanearVisibleEn(v: unknown, propia?: CiudadId): CiudadId[] {
 const FRASES_CIUDAD: { re: RegExp; id: CiudadId }[] = [
   { re: /\b(en\s+|de\s+)?(la\s+paz|el\s+alto)\b/i, id: 'la-paz' },
   { re: /\b(en\s+|de\s+)?potos[ií]\b/i, id: 'potosi' },
+  { re: /\b(en\s+|de\s+)?sucre\b/i, id: 'sucre' },
 ]
 export function ciudadEnTexto(texto: string): { ciudad: CiudadId | null; resto: string } {
   for (const f of FRASES_CIUDAD) {
