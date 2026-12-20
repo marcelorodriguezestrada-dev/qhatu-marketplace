@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getDb, getUsuarioDesdeRequest } from '@/lib/firebaseAdmin'
 import { mensajeApertura, proximaApertura, type ItemFueraHorario } from '@/lib/fueraHorario'
+import { esCiudadId } from '@/data/ciudades'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
       email: usuario.email || '',
       nombre: String(b.nombre || '').slice(0, 80),
       whatsapp: String(b.whatsapp || '').slice(0, 30),
-      ciudad: b.ciudad === 'la-paz' ? 'la-paz' : 'potosi',
+      ciudad: esCiudadId(b.ciudad) ? b.ciudad : 'potosi',
       tienda,
       items,
       total,

@@ -4,6 +4,8 @@ import { INVENTARIO_AGENTES, type DefinicionAgente } from '@/lib/agenteOrquestad
 import { generarPublicidad, rankingViral } from '@/lib/publicidadViral'
 import { prospectarNegocios } from '@/lib/agenteProspeccion'
 import { enviarTexto } from '@/lib/whatsappApi'
+import { buscarCiudad, esCiudadId } from '@/data/ciudades'
+import { cargarCiudadesServidor } from '@/lib/ciudadesServer'
 
 // Centro de agentes (Admin → General → "🤖 Agentes"): qué hizo cada agente
 // (sale de agenteVendedorEventos, lo que registra el bot de WhatsApp) y las
@@ -122,13 +124,14 @@ async function correr(tipo: TipoTarea, params: Record<string, any>): Promise<{ o
   }
   // prospeccion
   const rubro = String(params.rubro || '').trim().slice(0, 60)
-  const ciudad = params.ciudad === 'la-paz' ? 'la-paz' : 'potosi'
+  await cargarCiudadesServidor().catch(() => null)
+  const ciudad = esCiudadId(params.ciudad) ? String(params.ciudad) : 'potosi'
   if (!rubro) return { ok: false, resumen: 'Falta el rubro a buscar.', detalle: null }
   const r = await prospectarNegocios(rubro, ciudad, Math.min(15, Number(params.cuantos) || 10))
   const conCelular = r.creados.filter((p) => p.tieneCelular).length
   return {
     ok: true,
-    resumen: `${rubro} en ${ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}: ${r.encontrados} encontrados, ${r.creados.length} nuevos (${conCelular} con celular)${r.repetidos.length ? `, ${r.repetidos.length} repetidos` : ''}.`,
+    resumen: `${rubro} en ${buscarCiudad(ciudad).nombre}: ${r.encontrados} encontrados, ${r.creados.length} nuevos (${conCelular} con celular)${r.repetidos.length ? `, ${r.repetidos.length} repetidos` : ''}.`,
     detalle: { creados: r.creados.map((p) => ({ id: p.id, nombre: p.nombre, whatsapp: p.whatsapp, tieneCelular: p.tieneCelular, puntaje: p.puntajeProspeccion, mensaje: p.estrategia?.mensajeInicial || '' })), fuente: r.fuente },
   }
 }

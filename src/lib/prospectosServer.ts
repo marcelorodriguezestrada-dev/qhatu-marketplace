@@ -1,5 +1,6 @@
 import { getDb } from '@/lib/firebaseAdmin'
 import { CAMPANA_DEFECTO, ESTADOS_PROSPECTO, esCelular, type Campana } from '@/lib/prospectos'
+import { esCiudadId } from '@/data/ciudades'
 
 // Lado servidor de 🎯 Captar tiendas (ver src/lib/prospectos.ts).
 export async function leerCampana(): Promise<Campana> {
@@ -19,7 +20,7 @@ export function limpiarProspecto(b: any) {
   const d: Record<string, unknown> = {}
   if (b.nombre !== undefined) d.nombre = texto(b.nombre, 120)
   if (b.rubro !== undefined) d.rubro = texto(b.rubro, 80)
-  if (b.ciudad !== undefined) d.ciudad = b.ciudad === 'la-paz' ? 'la-paz' : 'potosi'
+  if (b.ciudad !== undefined) d.ciudad = esCiudadId(b.ciudad) ? b.ciudad : 'potosi'
   if (b.whatsapp !== undefined) { d.whatsapp = texto(b.whatsapp, 40); d.telefonoFijo = !!d.whatsapp && !esCelular(String(d.whatsapp)) }
   if (b.direccion !== undefined) d.direccion = texto(b.direccion, 200)
   if (b.lat !== undefined) d.lat = numero(b.lat)

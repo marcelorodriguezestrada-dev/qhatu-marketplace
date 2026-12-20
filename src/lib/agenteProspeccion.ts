@@ -102,7 +102,7 @@ async function detalleGoogle(placeId: string, apiKey: string): Promise<Partial<L
   }
 }
 
-async function buscarPerfilSocial(nombre: string, ciudadId: 'potosi' | 'la-paz', actual: Partial<Lugar>): Promise<string> {
+async function buscarPerfilSocial(nombre: string, ciudadId: string, actual: Partial<Lugar>): Promise<string> {
   const key = process.env.GOOGLE_CUSTOM_SEARCH_API_KEY
   const cx = process.env.GOOGLE_CUSTOM_SEARCH_CX
   if (!key || !cx) return actual.redes || ''
@@ -125,13 +125,14 @@ async function buscarPerfilSocial(nombre: string, ciudadId: 'potosi' | 'la-paz',
   }
 }
 
-async function buscarGoogle(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
+async function buscarGoogle(rubro: string, ciudadId: string, max: number): Promise<Lugar[]> {
   const apiKey = process.env.GOOGLE_PLACES_API_KEY || process.env.GOOGLE_MAPS_API_KEY
   if (!apiKey) return []
   const ciudad = buscarCiudad(ciudadId).nombre
   const url = new URL('https://maps.googleapis.com/maps/api/place/textsearch/json')
-  url.searchParams.set('query', `${rubro} ${ciudad}, Bolivia`)
-  url.searchParams.set('region', 'bo')
+  const pais = buscarCiudad(ciudadId).pais
+  url.searchParams.set('query', `${rubro} ${ciudad}, ${pais === 'AR' ? 'Argentina' : 'Bolivia'}`)
+  url.searchParams.set('region', pais.toLowerCase())
   url.searchParams.set('key', apiKey)
   const r = await fetch(url.toString(), { cache: 'no-store' })
   if (!r.ok) throw new Error(`Google Places respondió ${r.status}`)
@@ -184,12 +185,14 @@ function errorOverpass(texto: string) {
   return (m?.[1] || texto.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 160)
 }
 
-async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: number): Promise<Lugar[]> {
+async function buscarOSM(rubro: string, ciudadId: string, max: number): Promise<Lugar[]> {
   const tags = tagsParaRubro(rubro)
   // La palabra más larga del rubro para buscar por nombre si no hay categoría.
   const palabra = rubro.split(/\s+/).sort((x, y) => y.length - x.length)[0] || rubro
   if (!tags && palabra.length < 4) throw new Error(`No sé qué tipo de negocio es “${rubro}”. Probá con otra palabra, ej. ropa, zapatos, celulares, restaurantes.`)
-  const [lat, lng] = ciudadId === 'la-paz' ? ['-16.5000', '-68.1500'] : ['-19.5836', '-65.7531']
+  // El centro de la ciudad (de la lista de ciudades: sirve para cualquiera que se agregue).
+  const { lat: la, lng: ln } = buscarCiudad(ciudadId).centro
+  const [lat, lng] = [String(la), String(ln)]
   const q = queryOverpass(tags, palabra, lat, lng)
   const servers = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
   let lastError = ''
@@ -243,7 +246,7 @@ async function buscarOSM(rubro: string, ciudadId: 'potosi' | 'la-paz', max: numb
   throw new Error(`El buscador de mapas (OpenStreetMap) está saturado o no respondió (${lastError || 'sin respuesta'}). Probá de nuevo en unos minutos.`)
 }
 
-async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: 'potosi' | 'la-paz'): Promise<LeadCalificado[]> {
+async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: string): Promise<LeadCalificado[]> {
   if (!process.env.GROQ_API_KEY) {
     return lugares.map((l) => ({
       ...l,
@@ -285,7 +288,7 @@ async function calificarYRedactar(lugares: Lugar[], rubro: string, ciudadId: 'po
   })
 }
 
-export async function prospectarNegocios(rubro: string, ciudadId: 'potosi' | 'la-paz', max = 12) {
+export async function prospectarNegocios(rubro: string, ciudadId: string, max = 12) {
   const limite = Math.min(20, Math.max(1, Math.floor(max)))
   let lugares: Lugar[] = []
   let fuente: 'google' | 'osm' = 'osm'

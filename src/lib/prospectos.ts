@@ -1,3 +1,4 @@
+import { buscarCiudad } from '@/data/ciudades'
 // Admin → 🎯 Captar tiendas: prospectos (tiendas que queremos sumar a
 // Clasi Click), la campaña de captación ("1 año gratis a las 10
 // primeras") y lo que se comparte entre el panel y las APIs.
@@ -133,7 +134,7 @@ export const linkWhatsapp = (numero: string, texto: string) => {
 export const cuposRestantes = (campana: Campana, prospectos: Pick<Prospecto, 'beneficio'>[]) =>
   Math.max(0, campana.cupos - prospectos.filter((p) => p.beneficio).length)
 
-const nombreCiudad = (c: string) => (c === 'la-paz' ? 'La Paz' : 'Potosí')
+const nombreCiudad = (c: string) => buscarCiudad(c || 'potosi').nombre
 
 // Mensaje de primer contacto sin IA (y base para la IA).
 export function mensajeInicialBase(p: Pick<Prospecto, 'nombre' | 'rubro' | 'ciudad' | 'contacto'>, campana: Campana, quedan: number, sitio: string) {

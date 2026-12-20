@@ -6,6 +6,7 @@ import { cuposRestantes, estrategiaBase, type EstrategiaProspecto, type PlanCamp
 import { leerCampana } from '@/lib/prospectosServer'
 import { esClaveAdmin } from '@/lib/adminAuth'
 import { fetchIA } from '@/lib/medidorIA'
+import { buscarCiudad } from '@/data/ciudades'
 
 export const dynamic = 'force-dynamic'
 
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
   const base = estrategiaBase(p, campana, quedan, sitio)
   const r = await groqJSON(
     SISTEMA + guiaIdioma(p.ciudad || 'potosi'),
-    `Estrategia para convencer a esta tienda de sumarse a Clasi Click.\nTienda: ${p.nombre}\nRubro: ${p.rubro || 'sin dato'}\nCiudad: ${p.ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}\n` +
+    `Estrategia para convencer a esta tienda de sumarse a Clasi Click.\nTienda: ${p.nombre}\nRubro: ${p.rubro || 'sin dato'}\nCiudad: ${buscarCiudad(p.ciudad || 'potosi').nombre}\n` +
       `Dirección: ${p.direccion || 'sin dato'}\nPersona de contacto: ${p.contacto || 'sin dato'}\nRedes: ${p.redes || 'sin dato'}\nEstado: ${p.estado}\nNotas del admin: ${p.notas || 'ninguna'}\n` +
       `Oferta: ${campana.oferta} para las ${campana.cupos} primeras tiendas (quedan ${quedan}).\nLink: ${sitio}\n` +
       (campana.mensajeBase ? `Tono/mensaje base que usa el admin: ${campana.mensajeBase}\n` : '') +

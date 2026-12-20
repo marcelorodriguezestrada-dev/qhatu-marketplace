@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { buscarCiudad } from '@/data/ciudades'
+import { useTodasLasCiudades } from '@/lib/ciudad'
 
 // Admin → General → "🤖 Agentes": los agentes del bot, qué hicieron (7 días),
 // sus tareas programadas y los resultados (ver src/lib/agentesCentro.ts).
@@ -20,6 +22,7 @@ const ESTADO: Record<string, string> = { recibido: '📥 recibido', respondido: 
 const NUEVA = { tipo: 'publicidad_viral', nombre: '', frecuencia: 'semanal', diaSemana: 1, avisarWhatsapp: false, params: { dias: 7, cuantos: 4, redes: REDES, rubro: '', ciudad: 'potosi' } }
 
 export default function AgentesCentro({ password }: { password: string }) {
+  const ciudades = useTodasLasCiudades()
   const [datos, setDatos] = useState<Datos | null>(null)
   const [vista, setVista] = useState<'agentes' | 'actividad' | 'tareas' | 'resultados'>('agentes')
   const [filtroAgente, setFiltroAgente] = useState('')
@@ -146,7 +149,7 @@ export default function AgentesCentro({ password }: { password: string }) {
                   <div className="font-body text-sm font-semibold text-ink">{t.nombre}</div>
                   <div className="font-body text-[11px] text-inksoft">
                     {datos.tipos[t.tipo]?.nombre} · {nombreAgente(datos.tipos[t.tipo]?.agente)} · {frecuenciaTexto(t)}
-                    {t.tipo === 'prospeccion' && t.params?.rubro ? ` · ${t.params.rubro} en ${t.params.ciudad === 'la-paz' ? 'La Paz' : 'Potosí'}` : ''}
+                    {t.tipo === 'prospeccion' && t.params?.rubro ? ` · ${t.params.rubro} en ${buscarCiudad(t.params.ciudad || 'potosi').nombre}` : ''}
                     {t.avisarWhatsapp ? ' · avisa por WhatsApp' : ''}
                   </div>
                   <div className={`font-body text-[11px] mt-1 ${t.ultimoOk === false ? 'text-maroon' : 'text-ink'}`}>
@@ -214,8 +217,7 @@ export default function AgentesCentro({ password }: { password: string }) {
                 <div className="flex flex-wrap gap-2 mb-2">
                   <input value={nueva.params.rubro} onChange={(e) => setNueva({ ...nueva, params: { ...nueva.params, rubro: e.target.value } })} placeholder="Rubro (ej. ropa, celulares)" className="font-body text-sm border border-line rounded-md px-2 py-2" />
                   <select value={nueva.params.ciudad} onChange={(e) => setNueva({ ...nueva, params: { ...nueva.params, ciudad: e.target.value } })} className="font-body text-sm border border-line rounded-md px-2 py-2 bg-panel">
-                    <option value="potosi">Potosí</option>
-                    <option value="la-paz">La Paz</option>
+                    {ciudades.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
                   </select>
                 </div>
               )}

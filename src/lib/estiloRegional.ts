@@ -7,12 +7,12 @@ import { buscarCiudad } from '@/data/ciudades'
 // Lo usan las plantillas de marketing y todos los prompts de IA que
 // escriben textos para compradores o vendedores.
 
-export type Estilo = 'potosi' | 'la-paz' | 'bolivia' | 'argentina'
+export type Estilo = 'potosi' | 'la-paz' | 'sucre' | 'bolivia' | 'argentina'
 
 export function estiloDe(ciudadId: string | null | undefined): Estilo {
   const c = buscarCiudad(ciudadId)
   if (c.pais === 'AR') return 'argentina'
-  if (c.id === 'potosi' || c.id === 'la-paz') return c.id
+  if (c.id === 'potosi' || c.id === 'la-paz' || c.id === 'sucre') return c.id
   return 'bolivia'
 }
 
@@ -25,6 +25,7 @@ export function gentilicio(ciudadId: string | null | undefined) {
   const e = estiloDe(ciudadId)
   if (e === 'potosi') return 'potosino'
   if (e === 'la-paz') return 'paceño'
+  if (e === 'sucre') return 'sucrense'
   if (buscarCiudad(ciudadId).id === 'buenos-aires') return 'porteño'
   return e === 'argentina' ? 'argentino' : 'boliviano'
 }
@@ -45,7 +46,9 @@ export function guiaIdioma(ciudadId: string | null | undefined): string {
       ? ' Toque potosino cuando encaje (máximo una referencia, sin forzar): "potosino/a", la Villa Imperial, el Cerro Rico, el frío de Potosí, el orgullo potosino.'
       : e === 'la-paz'
         ? ' Toque paceño cuando encaje (máximo una referencia, sin forzar): "paceño/a", el Illimani, el teleférico, la hoyada.'
-        : ''
+        : e === 'sucre'
+          ? ' Toque sucrense cuando encaje (máximo una referencia, sin forzar): "sucrense", la Ciudad Blanca, la Capital, el Parque Bolívar, los chorizos chuquisaqueños.'
+          : ''
   return (
     ` IDIOMA: escribí como habla la gente de ${c.nombre}, Bolivia: TUTEO boliviano ("mira", "aprovecha", "pídelo", "escríbenos", "tú tienes"). ` +
     'NUNCA voseo argentino ("mirá", "aprovechá", "pedilo", "vos", "che", "re"), aunque estas instrucciones estén escritas con voseo. ' +
