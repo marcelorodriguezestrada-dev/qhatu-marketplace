@@ -407,7 +407,10 @@ export default function VenderPage() {
       if (small) {
         const obj = URL.createObjectURL(small)
         // mostrar preview local hasta que la subida termine
-        setLocalPreviewUrl(obj)
+        setLocalPreviewUrl((previa) => {
+          if (previa) try { URL.revokeObjectURL(previa) } catch {}
+          return obj
+        })
         // revoke previo (si existía) al reemplazar después
       }
     } catch (err) {
@@ -452,11 +455,12 @@ export default function VenderPage() {
       })
       const data = await res.json()
       if (data.error) throw new Error(data.error)
-      // reemplazar preview local por URL remota
-      if (localPreviewUrl) {
-        try { URL.revokeObjectURL(localPreviewUrl) } catch (e) {}
-        setLocalPreviewUrl(null)
-      }
+      // reemplazar preview local por URL remota (con la versión actual del
+      // estado: leer localPreviewUrl acá daba el valor viejo y quedaba la foto anterior)
+      setLocalPreviewUrl((previa) => {
+        if (previa) try { URL.revokeObjectURL(previa) } catch {}
+        return null
+      })
       // data.url = media, data.thumbUrl = thumbnail (si está disponible),
       // data.urlViewer = página de ImgBB con vista previa (para WhatsApp)
       setImagenUrl(data.url)
@@ -691,8 +695,7 @@ export default function VenderPage() {
       setNombre('')
       setPrecio('')
       setPrecioOriginal('')
-      setImagenUrl('')
-      setImagenViewerUrl('')
+      limpiarFoto()
       setIcono(ICONOS[0])
       setPlan('basico')
       setDescripcionCorta('')
@@ -707,6 +710,19 @@ export default function VenderPage() {
     } finally {
       setPublicando(false)
     }
+  }
+
+  // Todo lo de la foto (para que el próximo producto no herede la del anterior).
+  function limpiarFoto() {
+    setImagenUrl('')
+    setImagenViewerUrl('')
+    setThumbUrl('')
+    setLastFile(null)
+    setPreviewProcessedUrl(null)
+    setLocalPreviewUrl((previa) => {
+      if (previa) try { URL.revokeObjectURL(previa) } catch {}
+      return null
+    })
   }
 
   async function borrar(id: string) {
@@ -880,7 +896,7 @@ export default function VenderPage() {
                 <input
                   type="file"
                   accept="image/*"
-                  onChange={(e) => subirImagen(e.target.files?.[0] || null)}
+                  onChange={(e) => { subirImagen(e.target.files?.[0] || null); e.target.value = '' }}
                   disabled={subiendoImagen}
                   className="hidden"
                 />
@@ -1233,8 +1249,7 @@ export default function VenderPage() {
                 setPrecio('')
                 setPrecioOriginal('')
                 setIcono(ICONOS[0])
-                setImagenUrl('')
-                setImagenViewerUrl('')
+                limpiarFoto()
                 setPlan('basico')
               }}
               className="px-4 py-2.5 rounded-lg border border-line font-body text-sm"
