@@ -54,5 +54,6 @@ export const ordenarRubros = (a: RubroProducto, b: RubroProducto) =>
 
 // Nombre para mostrar: un rubro "Otros" solo no dice nada, así que va
 // con su subcategoría ("Calzado · otros").
+// "Venta" / "Alquiler" solos no dicen nada (inmuebles): se antepone el grupo → "Casas · Venta".
 export const nombreRubro = (r?: { label: string; grupo?: string } | null) =>
-  !r ? '' : esOtro(r.label) && r.grupo ? `${r.grupo} · otros` : r.label
+  !r ? '' : esOtro(r.label) && r.grupo ? `${r.grupo} · otros` : r.grupo && /^(venta|alquiler( temporario)?)$/i.test(r.label) ? `${r.grupo} · ${r.label}` : r.label

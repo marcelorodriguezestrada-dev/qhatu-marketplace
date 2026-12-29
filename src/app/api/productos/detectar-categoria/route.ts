@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
   if (!usuario && !((await esClaveAdmin(pw)))) {
     return NextResponse.json({ error: 'Necesitás iniciar sesión.' }, { status: 401 })
   }
-  const { imagenUrl, nombre } = await req.json().catch(() => ({}))
+  const { imagenUrl, nombre, soloCategoria } = await req.json().catch(() => ({}))
   const soloNombre = !imagenUrl && typeof nombre === 'string' && nombre.trim().length >= 2
   if (!soloNombre && (typeof imagenUrl !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?ibb\.co\//i.test(imagenUrl))) {
     return NextResponse.json({ error: 'Imagen inválida.' }, { status: 400 })
@@ -27,6 +27,8 @@ export async function POST(req: NextRequest) {
   try {
     categorias = (await construirArbolCategoriasProductos()).categorias
   } catch {}
+  // Publicar un vehículo o un inmueble: la sugerencia queda dentro de esa categoría.
+  if (typeof soloCategoria === 'string' && categorias.some((c) => c.id === soloCategoria)) categorias = categorias.filter((c) => c.id === soloCategoria)
   // Mismo análisis que la importación del admin (ver src/lib/fotoProductoIA.ts):
   // la IA dice qué es la foto y la categoría se elige con eso (pedido chico,
   // no la lista entera de rubros).

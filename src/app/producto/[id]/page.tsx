@@ -21,6 +21,7 @@ import { CartDrawer } from '@/components/CartDrawer'
 import { track } from '@/lib/tracking'
 import { registrarInteres } from '@/lib/interes'
 import { registrarVisto } from '@/lib/vistos'
+import { esSoloContacto, filasAtributos } from '@/lib/tiposPublicacion'
 
 const MapaProfesionales = dynamic(() => import('@/components/MapaProfesionales').then((m) => m.MapaProfesionales), {
   ssr: false,
@@ -218,6 +219,8 @@ export default function ProductoDetallePage() {
   const porcentajeOff = tieneDescuento
     ? Math.round((1 - producto.precio / producto.precioOriginal) * 100)
     : 0
+  // Vehículos e inmuebles: solo contacto (ver src/lib/tiposPublicacion.ts).
+  const soloContacto = producto.soloContacto === true || esSoloContacto(producto.rubro)
   const linkWhatsappVendedor = tienda?.qrImageUrl || tienda?.cbu ? null : null // el whatsapp de contacto directo del vendedor no se guarda hoy, se usa el chat/checkout
 
   return (
@@ -476,6 +479,26 @@ export default function ProductoDetallePage() {
                 <div className="font-body text-xs text-maroon mb-4">{errorSeleccion}</div>
               )}
 
+              {/* Vehículos e inmuebles: no se compran con carrito, se contacta al vendedor. */}
+              {soloContacto ? (
+                <div className="flex flex-col gap-2.5 mb-4">
+                  {tienda?.whatsapp ? (
+                    <a
+                      href={`https://wa.me/${tienda.whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Hola! Me interesa "${producto.nombre}" (${bs(Number(producto.precio), producto.ciudad)}) que vi en Clasi Click. ¿Sigue disponible?`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => fetch(`/api/vendedores/${producto.vendedorId}/click-whatsapp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productoId: producto.id }) }).catch(() => {})}
+                      className="w-full py-3.5 rounded-lg border-none bg-teal text-white font-body text-base font-semibold flex items-center justify-center gap-1.5 no-underline"
+                    >
+                      💬 Contactar por WhatsApp
+                    </a>
+                  ) : (
+                    <div className="font-body text-sm text-inksoft">El vendedor todavía no cargó su WhatsApp.</div>
+                  )}
+                  <div className="font-body text-[11px] text-inksoft text-center">Coordiná la visita y el pago directamente con el vendedor.</div>
+                </div>
+              ) : (
+              <>
               <div className="flex items-center gap-3 mb-5">
                 <span className="font-body text-sm text-inksoft">Cantidad</span>
                 <div className="flex items-center gap-2 border border-line rounded-lg px-2 py-1">
@@ -531,6 +554,8 @@ export default function ProductoDetallePage() {
                   <button type="button" onClick={() => setCarritoAbierto(true)} className="underline">Ver mi carrito</button>
                 </div>
               )}
+              </>
+              )}
             </div>
           </div>
 
@@ -538,6 +563,12 @@ export default function ProductoDetallePage() {
           <div className="mt-10 max-w-[600px]">
             <div className="font-display text-lg font-bold text-ink mb-3">Detalle del producto</div>
             <div className="divide-y divide-line border-t border-b border-line">
+              {filasAtributos(producto.atributos).map((f) => (
+                <div key={f.label} className="py-3 flex items-center gap-3">
+                  <span className="text-lg">▫️</span>
+                  <span className="font-body text-sm text-ink"><strong>{f.label}:</strong> {f.valor}</span>
+                </div>
+              ))}
               {producto.talles?.length > 0 && (
                 <div className="py-3 flex items-center gap-3">
                   <span className="text-lg">🏷️</span>
