@@ -9,15 +9,18 @@ export const dynamic = 'force-dynamic'
 
 // POST { imagenUrl } → { rubroId, categoriaId, nombre } — /vender lo
 // llama apenas se sube la foto principal para preseleccionar la
-// categoría. Solo usuarios logueados o el admin (gasta cuota de Groq).
+// categoría. También POST { nombre } sin foto: el asistente de publicar
+// ("¿Qué producto querés publicar?") sugiere la categoría con el título.
+// Solo usuarios logueados o el admin (gasta cuota de Groq).
 export async function POST(req: NextRequest) {
   const usuario = await getUsuarioDesdeRequest(req)
   const pw = req.headers.get('x-admin-password')
   if (!usuario && !((await esClaveAdmin(pw)))) {
     return NextResponse.json({ error: 'Necesitás iniciar sesión.' }, { status: 401 })
   }
-  const { imagenUrl } = await req.json().catch(() => ({}))
-  if (typeof imagenUrl !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?ibb\.co\//i.test(imagenUrl)) {
+  const { imagenUrl, nombre } = await req.json().catch(() => ({}))
+  const soloNombre = !imagenUrl && typeof nombre === 'string' && nombre.trim().length >= 2
+  if (!soloNombre && (typeof imagenUrl !== 'string' || !/^https:\/\/([a-z0-9-]+\.)?ibb\.co\//i.test(imagenUrl))) {
     return NextResponse.json({ error: 'Imagen inválida.' }, { status: 400 })
   }
   let categorias = CATEGORIAS_PRODUCTOS_BASE
@@ -29,7 +32,7 @@ export async function POST(req: NextRequest) {
   // no la lista entera de rubros).
   let r: Awaited<ReturnType<typeof analizarFotoProducto>>
   try {
-    r = await analizarFotoProducto(imagenUrl, categorias)
+    r = soloNombre ? await analizarFotoProducto('', categorias, String(nombre).trim().slice(0, 120)) : await analizarFotoProducto(imagenUrl, categorias)
   } catch (err) {
     if (!(err instanceof LimiteIA)) console.error('detectar-categoria', err)
     return NextResponse.json({ rubroId: null })

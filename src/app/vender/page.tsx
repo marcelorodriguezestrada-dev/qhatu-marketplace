@@ -12,6 +12,7 @@ import { useCiudad } from '@/lib/ciudad'
 import type { CiudadId } from '@/data/ciudades'
 import PreguntasVendedor from '@/components/PreguntasVendedor'
 import MarketingVendedor from '@/components/vender/MarketingVendedor'
+import PublicarAsistente from '@/components/vender/PublicarAsistente'
 import EstadisticasUsuario from '@/components/EstadisticasUsuario'
 import { useSeccionVendedor, claseSeccion, SidebarVendedor, MenuVendedorCelular, VolverCelular, type SeccionVendedor } from '@/components/vender/NavVendedor'
 import { ProductIcon } from '@/components/ProductIcon'
@@ -162,6 +163,8 @@ export default function VenderPage() {
   const [publicadoOk, setPublicadoOk] = useState<{ id: string; nombre: string; editado: boolean } | null>(null)
   const avisoPublicadoRef = useRef<HTMLDivElement | null>(null)
   const [mostrarMasivo, setMostrarMasivo] = useState(false)
+  // Publicar con el asistente paso a paso (por defecto) o con el formulario completo.
+  const [modoPublicar, setModoPublicar] = useState<'asistente' | 'completo'>('asistente')
   const { seccion, activa, irA, volver } = useSeccionVendedor()
   const [preguntasPendientes, setPreguntasPendientes] = useState(0)
   const [subiendoExtra, setSubiendoExtra] = useState(0)
@@ -835,6 +838,27 @@ export default function VenderPage() {
       )}
 
 
+      {/* Publicar: asistente paso a paso (como Mercado Libre). Para editar, o si lo
+          eligen, sigue el formulario completo de abajo. */}
+      {!editingId && modoPublicar === 'asistente' ? (
+        <>
+          <PublicarAsistente
+            categorias={categoriasProductos}
+            ciudad={tiendaCiudad || ciudadComprador}
+            simbolo={PAIS_TIENDA.simboloMoneda}
+            obtenerToken={obtenerToken}
+            onPublicado={() => cargarMisProductos()}
+            onExcel={() => setMostrarMasivo((v) => !v)}
+            onFormularioCompleto={() => setModoPublicar('completo')}
+            verMiTienda={usuario ? `/tienda/${usuario.uid}` : '/'}
+          />
+          {mostrarMasivo && <div className="mt-5"><PublicarMasivo misProductos={misProductos} alTerminar={() => cargarMisProductos()} /></div>}
+        </>
+      ) : (
+      <>
+      {!editingId && (
+        <button type="button" onClick={() => setModoPublicar('asistente')} className="mb-3 font-body text-sm text-teal underline bg-transparent border-none">‹ Volver a publicar paso a paso</button>
+      )}
       {publicadoOk && (
         <div ref={avisoPublicadoRef} className="bg-tealsoft border-2 border-teal rounded-xl p-5 mb-4">
           <div className="font-display text-lg font-bold text-ink mb-1">
@@ -1259,6 +1283,8 @@ export default function VenderPage() {
           )}
         </div>
       </form>
+      </>
+      )}
           </section>
           <section className={claseSeccion('publicaciones', seccion)}>
       <div className="font-body text-sm font-semibold text-ink mb-3">Mis productos ({misProductos.length})</div>
