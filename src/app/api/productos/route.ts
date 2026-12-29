@@ -16,6 +16,7 @@ import { evaluarConIA } from '@/lib/moderacionIA'
 import { etiquetasParaProducto } from '@/lib/etiquetasProducto'
 import { esClaveAdmin } from '@/lib/adminAuth'
 import { cabeceraCDN, enCache } from '@/lib/cacheLecturas'
+import { esSoloContacto, sanearAtributos } from '@/lib/tiposPublicacion'
 
 export const dynamic = 'force-dynamic'
 
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json()
-    const { nombre, rubro, publico, precio, icono, imagenUrl, imagenViewerUrl, precioOriginal, plan, descripcionCorta, descripcionLarga, thumbUrl, talles, colores, materiales, compraMinima, stock, fotosAdicionales } = body
+    const { nombre, rubro, publico, precio, icono, imagenUrl, imagenViewerUrl, precioOriginal, plan, descripcionCorta, descripcionLarga, thumbUrl, talles, colores, materiales, compraMinima, stock, fotosAdicionales, atributos } = body
     if (!nombre || !rubro || !precio) {
       return NextResponse.json({ error: 'Faltan datos del producto.' }, { status: 400 })
     }
@@ -152,7 +153,10 @@ export async function POST(req: NextRequest) {
       materiales: materiales || '',
       compraMinima: compraMinima ? Math.max(1, Number(compraMinima)) : 1,
       // Unidades disponibles; null = sin control de stock (ver src/lib/stock.ts).
-      stock: sanearStock(stock),
+      // Vehículos e inmuebles: sin stock, sus datos (marca, año… / m², dormitorios…) y solo contacto.
+      stock: esSoloContacto(rubro) ? null : sanearStock(stock),
+      ...(sanearAtributos(atributos) ? { atributos: sanearAtributos(atributos) } : {}),
+      ...(esSoloContacto(rubro) ? { soloContacto: true } : {}),
       // Galería extra: solo si el vendedor tiene Premium vigente (se
       // verifica acá, no alcanza con que lo mande el formulario).
       fotosAdicionales: Array.isArray(fotosAdicionales) && fotosAdicionales.length > 0 && (await vendedorPremium(usuario.uid)) ? sanearFotosAdicionales(fotosAdicionales) : [],

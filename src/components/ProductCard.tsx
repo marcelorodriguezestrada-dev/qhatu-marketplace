@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth'
 import { track } from '@/lib/tracking'
 import { agotado, ultimasUnidades } from '@/lib/stock'
 import { registrarInteres } from '@/lib/interes'
+import { esSoloContacto } from '@/lib/tiposPublicacion'
 
 function esNuevo(createdAt?: string) {
   if (!createdAt) return false
@@ -44,7 +45,8 @@ export function ProductCard({ p, ciudadComprador }: { p: Producto; ciudadComprad
     // Si tiene talles o colores para elegir, no lo agregamos a ciegas
     // desde la grilla — lo mandamos a la ficha del producto, que es
     // donde están los selectores.
-    if ((p.talles?.length ?? 0) > 0 || (p.colores?.length ?? 0) > 0) {
+    // Vehículos e inmuebles no van al carrito: se contacta al vendedor desde la ficha.
+    if ((p.talles?.length ?? 0) > 0 || (p.colores?.length ?? 0) > 0 || (p as any).soloContacto || esSoloContacto(p.rubro)) {
       router.push(`/producto/${p.id}`)
       return
     }

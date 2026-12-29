@@ -8,14 +8,17 @@ import { COLORES_RAPIDOS, TALLES_RAPIDOS, variantesDeProducto } from '@/lib/vari
 import { PUBLICOS_PRODUCTO, PUBLICO_PRODUCTO_FALLBACK } from '@/data/publicoProducto'
 import { gruposDe, type CategoriaProducto } from '@/lib/arbolCategorias'
 import ElegirVariantes from '@/components/vender/ElegirVariantes'
+import { CAMPOS_INMUEBLE, CAMPOS_VEHICULO, CATEGORIA_DE_TIPO, OPERACIONES_INMUEBLE, filasAtributos, type CampoAtributo, type TipoPublicacion } from '@/lib/tiposPublicacion'
 
-// Vender → Publicar: asistente paso a paso (como Mercado Libre): primero
+// Vender → Publicar: asistente paso a paso (como Mercado Libre). Pestañas
+// Productos / Vehículos / Inmuebles / Servicios (ver src/lib/tiposPublicacion.ts):
+// vehículos e inmuebles suman un paso con sus datos y no llevan stock. Primero
 // "¿Qué producto querés publicar?", la IA sugiere la categoría, y después
 // una pregunta por pantalla: foto, precio, talles/colores (solo si el
 // producto los lleva), descripción y revisión. El formulario completo
 // sigue disponible (y es el que se usa para editar).
 
-type Paso = 'inicio' | 'categoria' | 'foto' | 'precio' | 'detalles' | 'descripcion' | 'revisar' | 'listo'
+type Paso = 'inicio' | 'categoria' | 'foto' | 'datos' | 'precio' | 'detalles' | 'descripcion' | 'revisar' | 'listo'
 type Foto = { url: string; thumbUrl: string; viewerUrl: string; vista: string }
 
 type Props = {
@@ -31,6 +34,9 @@ type Props = {
 
 export default function PublicarAsistente({ categorias, ciudad, simbolo, obtenerToken, onPublicado, onExcel, onFormularioCompleto, verMiTienda }: Props) {
   const [paso, setPaso] = useState<Paso>('inicio')
+  const [tipo, setTipo] = useState<TipoPublicacion | 'servicios'>('productos')
+  const [atributos, setAtributos] = useState<Record<string, string>>({})
+  const [operacion, setOperacion] = useState<string>('Venta')
   const [nombre, setNombre] = useState('')
   const [catId, setCatId] = useState('')
   const [rubroId, setRubroId] = useState('')
@@ -56,6 +62,9 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
   const [error, setError] = useState('')
   const fotoInicioRef = useRef<HTMLInputElement | null>(null)
 
+  const esContacto = tipo === 'vehiculos' || tipo === 'inmuebles'
+  const categoriasVisibles = esContacto ? categorias.filter((c) => c.id === CATEGORIA_DE_TIPO[tipo as 'vehiculos' | 'inmuebles']) : categorias
+  const campos: CampoAtributo[] = tipo === 'vehiculos' ? CAMPOS_VEHICULO : tipo === 'inmuebles' ? CAMPOS_INMUEBLE : []
   const categoria = categorias.find((c) => c.id === catId)
   const rubro = categoria?.rubros.find((r) => r.id === rubroId)
   const textoCategoria = (c?: string, r?: string) => {
@@ -64,17 +73,22 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
     return cat ? [cat.label, rb?.grupo, rb && !/^otros?$/i.test(rb.label) ? rb.label : ''].filter(Boolean).join(' › ') : ''
   }
   const variantes = variantesDeProducto(catId, rubroId, rubro?.label || '')
-  const conDetalles = !!variantes.talles || variantes.colores || variantes.publico
+  const conDetalles = !esContacto && (!!variantes.talles || variantes.colores || variantes.publico)
 
   // Los pasos que se muestran (el de talles/colores solo si el producto los lleva).
-  const pasos = useMemo<Paso[]>(() => ['categoria', 'foto', 'precio', ...(conDetalles ? (['detalles'] as Paso[]) : []), 'descripcion', 'revisar'], [conDetalles])
+  const pasos = useMemo<Paso[]>(
+    () => (esContacto ? ['categoria', 'foto', 'datos', 'precio', 'descripcion', 'revisar'] : ['categoria', 'foto', 'precio', ...(conDetalles ? (['detalles'] as Paso[]) : []), 'descripcion', 'revisar']),
+    [conDetalles, esContacto]
+  )
   const numero = pasos.indexOf(paso) + 1
   const ir = (p: Paso) => { setError(''); setPaso(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   const siguiente = () => ir(pasos[Math.min(pasos.length - 1, pasos.indexOf(paso) + 1)])
   const atras = () => (paso === 'categoria' ? ir('inicio') : ir(pasos[Math.max(0, pasos.indexOf(paso) - 1)]))
 
   // La IA mira el título (o la foto) y propone categoría, colores y descripción.
-  async function sugerir(body: { nombre?: string; imagenUrl?: string }) {
+  async function sugerir(body: { nombre?: string; imagenUrl?: string; soloCategoria?: string }) {
+    if (tipo === 'inmuebles') return // inmuebles: se elige tipo y operación con botones
+    if (tipo === 'vehiculos') body = { ...body, soloCategoria: CATEGORIA_DE_TIPO.vehiculos }
     setDetectando(true)
     try {
       const token = await obtenerToken()
@@ -98,6 +112,17 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
     } finally {
       setDetectando(false)
     }
+  }
+
+  // Inmueble: el rubro sale del tipo (Casas, Departamentos…) y la operación
+  // (Venta / Alquiler; anticrético va al "Otros" de ese tipo).
+  function elegirInmueble(grupoId: string, op: string) {
+    const cat = categoriasVisibles[0]
+    const g = cat ? gruposDe(cat).find((x) => x.id === grupoId) : null
+    if (!cat || !g) return
+    const porOp = g.rubros.find((r) => r.label.toLowerCase() === op.toLowerCase())
+    setCatId(cat.id)
+    setRubroId(porOp?.id || g.rubros.find((r) => /^otros?$/i.test(r.label))?.id || g.rubros[0]?.id || grupoId)
   }
 
   function empezarConTitulo() {
@@ -194,7 +219,8 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
           colores: variantes.colores ? lista(colores) : [],
           materiales: '',
           compraMinima: 1,
-          stock: sinStock ? null : Math.max(0, Number(stock) || 0),
+          stock: esContacto || sinStock ? null : Math.max(0, Number(stock) || 0),
+          ...(esContacto ? { atributos: { ...atributos, ...(tipo === 'inmuebles' ? { operacion } : {}) } } : {}),
         }),
       }).then((r) => r.json())
       if (d.error) return setError(d.error)
@@ -212,6 +238,7 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
     setNombre(''); setCatId(''); setRubroId(''); setSugerida(null); setEligiendoOtra(false); setFoto(null)
     setPrecio(''); setEnOferta(false); setPrecioAntes(''); setStock('1'); setSinStock(false)
     setPublico(PUBLICO_PRODUCTO_FALLBACK); setTalles(''); setColores(''); setDescripcion(''); setResumen('')
+    setAtributos({}); setOperacion('Venta')
     setPublicado(null)
     ir('inicio')
   }
@@ -223,15 +250,44 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
   // ── Pantalla inicial: "¿Qué producto querés publicar?" ──
   if (paso === 'inicio') {
     return (
-      <div className="py-6">
-        <div className="text-center font-display text-2xl font-bold text-ink mb-5">✨ ¿Qué producto querés publicar?</div>
+      <div className="py-2">
+        <div className="flex justify-center gap-1 border-b border-line mb-6 overflow-x-auto" role="tablist" aria-label="Qué querés publicar">
+          {([
+            { id: 'productos', icono: '🛍️', label: 'Productos' },
+            { id: 'vehiculos', icono: '🚗', label: 'Vehículos' },
+            { id: 'inmuebles', icono: '🏠', label: 'Inmuebles' },
+            { id: 'servicios', icono: '🛠️', label: 'Servicios' },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tipo === t.id}
+              onClick={() => { setTipo(t.id); setSugerida(null); setCatId(''); setRubroId(''); setAtributos({}); setError('') }}
+              className={`shrink-0 px-4 sm:px-6 pt-2 pb-2.5 border-0 border-b-2 bg-transparent font-body text-sm font-semibold ${tipo === t.id ? 'border-teal text-teal' : 'border-transparent text-ink'}`}
+            >
+              <div className="text-lg leading-none mb-1">{t.icono}</div>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tipo === 'servicios' ? (
+          <div className="bg-panel border border-line rounded-2xl shadow-sm p-6 max-w-2xl mx-auto text-center">
+            <div className="font-display text-2xl font-bold text-ink mb-2">🛠️ Ofrecé tus servicios</div>
+            <div className="font-body text-sm text-inksoft mb-5">Electricistas, plomeros, abogados, médicos, clases, diseño… Armá tu perfil profesional con tus trabajos, horarios y precios, y te contactan por WhatsApp o te reservan un turno.</div>
+            <Link href="/publicar-servicio" className="inline-block px-5 py-3 rounded-lg bg-teal text-white font-body text-sm font-semibold no-underline">Crear mi perfil de servicios</Link>
+          </div>
+        ) : (
+        <>
+        <div className="text-center font-display text-2xl font-bold text-ink mb-5">✨ ¿Qué {tipo === 'vehiculos' ? 'vehículo' : tipo === 'inmuebles' ? 'inmueble' : 'producto'} querés publicar?</div>
         <div className="bg-panel border border-line rounded-2xl shadow-sm p-4 max-w-2xl mx-auto">
           <form onSubmit={(e) => { e.preventDefault(); empezarConTitulo() }} className="flex gap-2 items-center">
             <input
               autoFocus
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
-              placeholder="Ej: Zapatillas deportivas blancas"
+              placeholder={tipo === 'vehiculos' ? 'Ej: Toyota Corolla 2015' : tipo === 'inmuebles' ? 'Ej: Casa de 3 dormitorios con garaje' : 'Ej: Zapatillas deportivas blancas'}
               className="flex-1 min-w-0 px-2 py-3 border-none outline-none font-body text-base bg-transparent"
               aria-label="Título del producto"
             />
@@ -243,13 +299,17 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
             </button>
             <input ref={fotoInicioRef} type="file" accept="image/*" className="hidden" onChange={(e) => { subirFoto(e.target.files?.[0] || null, true); e.target.value = '' }} />
             <span className="flex-1" />
-            <button type="button" onClick={onExcel} className="px-3 py-2 rounded-full border-none bg-transparent font-body text-sm text-ink">📊 Publicar varios (Excel)</button>
+            {tipo === 'productos' && <button type="button" onClick={onExcel} className="px-3 py-2 rounded-full border-none bg-transparent font-body text-sm text-ink">📊 Publicar varios (Excel)</button>}
           </div>
         </div>
         {error && <div className="font-body text-sm text-maroon text-center mt-3">{error}</div>}
-        <div className="text-center mt-4">
-          <button type="button" onClick={onFormularioCompleto} className="font-body text-xs text-inksoft underline bg-transparent border-none">Prefiero el formulario completo</button>
-        </div>
+        {tipo === 'productos' && (
+          <div className="text-center mt-4">
+            <button type="button" onClick={onFormularioCompleto} className="font-body text-xs text-inksoft underline bg-transparent border-none">Prefiero el formulario completo</button>
+          </div>
+        )}
+        </>
+        )}
       </div>
     )
   }
@@ -299,11 +359,27 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
                 <div className="font-body text-base text-ink font-semibold">{textoCategoria(sugerida.catId, sugerida.rubroId)}</div>
               </div>
             )}
-            {(eligiendoOtra || (!sugerida && !detectando)) && (
+            {tipo === 'inmuebles' && (
+              <div className="mb-3">
+                <div className="font-body text-sm font-semibold text-ink mb-1.5">¿Qué tipo de inmueble es?</div>
+                <div className="flex flex-wrap gap-1.5 mb-4">
+                  {gruposDe(categoriasVisibles[0] || { id: '', label: '', rubros: [] }).map((g) => (
+                    <button key={g.id} type="button" onClick={() => elegirInmueble(g.id, operacion)} className={`px-3.5 py-2 rounded-lg border font-body text-sm ${rubro?.grupoId === g.id || rubroId === g.id ? 'border-maroon bg-maroonsoft text-maroon font-semibold' : 'border-line bg-panel text-ink'}`}>{g.label}</button>
+                  ))}
+                </div>
+                <div className="font-body text-sm font-semibold text-ink mb-1.5">¿Venta o alquiler?</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {OPERACIONES_INMUEBLE.map((o) => (
+                    <button key={o} type="button" onClick={() => { setOperacion(o); const g = rubro?.grupoId || rubroId; if (g) elegirInmueble(g, o) }} className={`px-3.5 py-2 rounded-lg border font-body text-sm ${operacion === o ? 'border-maroon bg-maroonsoft text-maroon font-semibold' : 'border-line bg-panel text-ink'}`}>{o}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {tipo !== 'inmuebles' && (eligiendoOtra || (!sugerida && !detectando)) && (
               <div className="grid gap-2 mb-3">
                 <select value={catId} onChange={(e) => { setCatId(e.target.value); setRubroId(categorias.find((c) => c.id === e.target.value)?.rubros[0]?.id || '') }} className="px-3 py-2.5 rounded-lg border border-line font-body text-sm bg-panel" aria-label="Categoría">
                   <option value="">Elegí una categoría…</option>
-                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  {categoriasVisibles.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                 </select>
                 {categoria && (
                   <select value={rubroId} onChange={(e) => setRubroId(e.target.value)} className="px-3 py-2.5 rounded-lg border border-line font-body text-sm bg-panel" aria-label="Tipo de producto">
@@ -319,7 +395,7 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
             )}
             <div className="flex flex-wrap items-center gap-3 mt-2">
               <button type="button" onClick={siguiente} disabled={!rubroId || detectando || !nombre.trim()} className={boton}>Continuar</button>
-              {sugerida && !eligiendoOtra && <button type="button" onClick={() => setEligiendoOtra(true)} className="font-body text-sm text-teal underline bg-transparent border-none">No es esta, elegir otra</button>}
+              {tipo !== 'inmuebles' && sugerida && !eligiendoOtra && <button type="button" onClick={() => setEligiendoOtra(true)} className="font-body text-sm text-teal underline bg-transparent border-none">No es esta, elegir otra</button>}
             </div>
           </>
         )}
@@ -352,10 +428,40 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
           </>
         )}
 
+        {paso === 'datos' && (
+          <>
+            <div className={tituloPaso}>{tipo === 'vehiculos' ? 'Datos del vehículo' : 'Datos del inmueble'}</div>
+            <div className={ayuda}>Completá lo que sepas: con más datos te contactan los interesados de verdad.</div>
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+              {campos.map((c) => (
+                <label key={c.id} className="font-body text-xs text-inksoft">
+                  {c.label}{c.sufijo ? ` (${c.sufijo})` : ''}
+                  {c.tipo === 'opciones' ? (
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {c.opciones!.map((o) => (
+                        <button key={o} type="button" onClick={() => setAtributos({ ...atributos, [c.id]: atributos[c.id] === o ? '' : o })} className={`px-3 py-1.5 rounded-lg border font-body text-sm ${atributos[c.id] === o ? 'border-maroon bg-maroonsoft text-maroon font-semibold' : 'border-line bg-panel text-ink'}`}>{o}</button>
+                      ))}
+                    </div>
+                  ) : (
+                    <input
+                      value={atributos[c.id] || ''}
+                      onChange={(e) => setAtributos({ ...atributos, [c.id]: e.target.value })}
+                      inputMode={c.tipo === 'numero' ? 'numeric' : undefined}
+                      placeholder={c.ej ? `Ej: ${c.ej}` : ''}
+                      className="w-full mt-1 px-3 py-2.5 rounded-lg border border-line font-body text-sm text-ink"
+                    />
+                  )}
+                </label>
+              ))}
+            </div>
+            <button type="button" onClick={siguiente} className={`${boton} mt-4`}>Continuar</button>
+          </>
+        )}
+
         {paso === 'precio' && (
           <>
             <div className={tituloPaso}>¿Cuánto cuesta?</div>
-            <div className={ayuda}>El precio final que paga el comprador.</div>
+            <div className={ayuda}>{tipo === 'inmuebles' && operacion === 'Alquiler' ? 'El alquiler por mes.' : tipo === 'inmuebles' && operacion === 'Anticrético' ? 'El monto del anticrético.' : 'El precio final que paga el comprador.'}</div>
             <div className="flex items-center gap-2 border border-line rounded-xl px-4 py-3 mb-3 max-w-xs focus-within:border-teal">
               <span className="font-display text-xl text-inksoft">{simbolo}</span>
               <input type="number" inputMode="decimal" min={0} autoFocus value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="0" className="flex-1 min-w-0 border-none outline-none font-display text-2xl text-ink bg-transparent" aria-label="Precio" />
@@ -370,6 +476,8 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
                 <input type="number" inputMode="decimal" min={0} value={precioAntes} onChange={(e) => setPrecioAntes(e.target.value)} className="flex-1 min-w-0 border-none outline-none font-body text-base text-ink bg-transparent" aria-label="Precio anterior" />
               </div>
             )}
+            {!esContacto && (
+            <>
             <div className="font-display text-lg font-bold text-ink mt-4 mb-1">¿Cuántas unidades tenés?</div>
             <div className="flex items-center gap-3 mb-2">
               <div className={`inline-flex items-center border border-line rounded-lg ${sinStock ? 'opacity-40' : ''}`}>
@@ -382,6 +490,9 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
               </label>
             </div>
             <div className="font-body text-[11px] text-inksoft">Se descuenta solo con cada venta y avisa cuando se agota.</div>
+            </>
+            )}
+            {esContacto && <div className="font-body text-[11px] text-inksoft mt-2">Los interesados te escriben por WhatsApp (no se compra con carrito).</div>}
             <button type="button" onClick={siguiente} disabled={!(Number(precio) > 0)} className={`${boton} mt-4`}>Continuar</button>
           </>
         )}
@@ -437,8 +548,13 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
                 <div className="font-display text-lg font-bold text-ink leading-tight">{nombre}</div>
                 {enOferta && precioAntes && <div className="font-body text-sm text-inksoft line-through">{simbolo} {Number(precioAntes).toLocaleString('es-BO')}</div>}
                 <div className="font-display text-2xl font-bold text-ink">{simbolo} {Number(precio || 0).toLocaleString('es-BO')}</div>
+                {esContacto && (
+                  <div className="font-body text-xs text-ink mt-1">
+                    {filasAtributos({ ...atributos, ...(tipo === 'inmuebles' ? { operacion } : {}) }).map((f) => `${f.label}: ${f.valor}`).join(' · ')}
+                  </div>
+                )}
                 <div className="font-body text-xs text-inksoft mt-1">
-                  {sinStock ? 'Sin control de stock' : `${Number(stock) || 0} disponible(s)`}
+                  {esContacto ? '💬 Te contactan por WhatsApp' : sinStock ? 'Sin control de stock' : `${Number(stock) || 0} disponible(s)`}
                   {variantes.talles && talles ? ` · ${variantes.talles === 'calzado' ? 'Números' : 'Talles'}: ${talles}` : ''}
                   {variantes.colores && colores ? ` · Colores: ${colores}` : ''}
                 </div>
@@ -446,9 +562,9 @@ export default function PublicarAsistente({ categorias, ciudad, simbolo, obtener
             </div>
             {descripcion && <div className="font-body text-sm text-ink whitespace-pre-line bg-panelalt rounded-lg p-3 mb-4 max-h-40 overflow-y-auto">{descripcion}</div>}
             <div className="flex flex-wrap gap-x-4 gap-y-1 mb-5 font-body text-xs">
-              {(['categoria', 'foto', 'precio', ...(conDetalles ? ['detalles'] : []), 'descripcion'] as Paso[]).map((p) => (
+              {pasos.filter((p) => p !== 'revisar').map((p) => (
                 <button key={p} type="button" onClick={() => ir(p)} className="text-teal underline bg-transparent border-none p-0">
-                  Cambiar {p === 'categoria' ? 'título o categoría' : p === 'foto' ? 'foto' : p === 'precio' ? 'precio o stock' : p === 'detalles' ? 'detalles' : 'descripción'}
+                  Cambiar {p === 'categoria' ? 'título o categoría' : p === 'foto' ? 'foto' : p === 'datos' ? 'datos' : p === 'precio' ? (esContacto ? 'precio' : 'precio o stock') : p === 'detalles' ? 'detalles' : 'descripción'}
                 </button>
               ))}
             </div>
