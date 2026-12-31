@@ -14,12 +14,23 @@ const TIPOS = [
   { id: 'capacitacion', label: '🎓 Capacitación' },
   { id: 'inauguracion', label: '🎉 Inauguración' },
   { id: 'aviso', label: '📢 Aviso' },
+  { id: 'saludo', label: '🥂 Saludo / Fiestas' },
+]
+
+// Saludos listos (se pueden editar antes de mandar). En nov/dic el "año nuevo" es el que viene.
+const ANIO_NUEVO = new Date().getMonth() >= 10 ? new Date().getFullYear() + 1 : new Date().getFullYear()
+const SALUDOS = [
+  { id: 'anio', label: '🎆 Feliz Año', titulo: '¡Feliz Año Nuevo! 🎆', mensaje: `Desde Clasi Click te deseamos un feliz ${ANIO_NUEVO} lleno de salud, alegría y muchas ventas 🙌\n\nGracias por ser parte de nuestra comunidad este año. ¡Vamos por un año nuevo con más clientes y más oportunidades para todos! 🥂` },
+  { id: 'navidad', label: '🎄 Navidad', titulo: '¡Feliz Navidad! 🎄', mensaje: 'Te deseamos una Navidad llena de paz y alegría junto a los tuyos ❤️\n\nGracias por elegir Clasi Click. ¡Felices fiestas!' },
+  { id: 'madre', label: '💐 Día de la Madre', titulo: '¡Feliz Día de la Madre! 💐', mensaje: 'Un saludo enorme a todas las mamás de nuestra comunidad. ¡Que tengan un día hermoso! 💐' },
+  { id: 'gracias', label: '🙏 Agradecimiento', titulo: '¡Gracias por ser parte de Clasi Click! 🙏', mensaje: 'Queríamos agradecerte por confiar en nosotros. Cada compra y cada producto publicado hace crecer el comercio de nuestra ciudad 💪' },
 ]
 const VACIO: Datos = { tipo: 'capacitacion', titulo: '', fecha: '', hora: '', lugar: '', link: '', mensaje: '' }
 
 // Lo mismo que arma el servidor (para la vista previa).
 function vistaPrevia(d: Datos) {
   const emoji = TIPOS.find((t) => t.id === d.tipo)?.label.split(' ')[0] || '📢'
+  if (d.tipo === 'saludo') return [`${emoji} *${d.titulo || 'Título'}*`, '\nHola María 👋', d.mensaje ? `\n${d.mensaje}` : '', '', d.link ? `🔗 ${d.link}` : '', '', '— Clasi Click'].join('\n').replace(/\n{3,}/g, '\n\n').trim()
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? new Date(`${d.fecha}T12:00:00Z`).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : ''
   return [
     `${emoji} *${d.titulo || 'Título'}*`,
@@ -97,13 +108,27 @@ export default function Comunicados({ password }: { password: string }) {
             <button key={t.id} type="button" onClick={() => setD({ ...d, tipo: t.id })} className={`px-3 py-1.5 rounded-lg border font-body text-sm ${d.tipo === t.id ? 'border-ink bg-ink text-white' : 'border-line bg-panel text-ink'}`}>{t.label}</button>
           ))}
         </div>
+        {d.tipo === 'saludo' && (
+          <div className="bg-tealsoft border border-teal rounded-lg p-3 mb-3">
+            <div className="font-body text-xs font-semibold text-teal mb-1.5">Elegí un saludo listo (después lo podés cambiar):</div>
+            <div className="flex flex-wrap gap-1.5">
+              {SALUDOS.map((s) => (
+                <button key={s.id} type="button" onClick={() => setD({ ...d, titulo: s.titulo, mensaje: s.mensaje, fecha: '', hora: '', lugar: '' })} className={`px-3 py-1.5 rounded-lg border font-body text-sm ${d.titulo === s.titulo ? 'border-teal bg-teal text-white' : 'border-line bg-panel text-ink'}`}>{s.label}</button>
+              ))}
+            </div>
+          </div>
+        )}
         <input value={d.titulo} onChange={(e) => setD({ ...d, titulo: e.target.value })} placeholder="Título (ej. Capacitación: cómo vender más por WhatsApp)" className={`${campo} mb-2`} />
         <textarea value={d.mensaje} onChange={(e) => setD({ ...d, mensaje: e.target.value })} placeholder="Mensaje (qué es, para quién, qué van a aprender, si hay que inscribirse…)" className={`${campo} min-h-[90px] mb-2`} />
+        {d.tipo !== 'saludo' && (
+        <>
         <div className="grid gap-2 mb-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
           <label className="font-body text-[11px] text-inksoft">Fecha<input type="date" value={d.fecha} onChange={(e) => setD({ ...d, fecha: e.target.value })} className={campo} /></label>
           <label className="font-body text-[11px] text-inksoft">Hora<input type="time" value={d.hora} onChange={(e) => setD({ ...d, hora: e.target.value })} className={campo} /></label>
         </div>
         <input value={d.lugar} onChange={(e) => setD({ ...d, lugar: e.target.value })} placeholder="Lugar (ej. Calle Bolívar 123, Potosí) — opcional" className={`${campo} mb-2`} />
+        </>
+        )}
         <input value={d.link} onChange={(e) => setD({ ...d, link: e.target.value })} placeholder="Link (Zoom, Meet, inscripción, ubicación…) — opcional" className={`${campo} mb-4`} />
 
         <div className="font-body text-xs font-semibold text-ink mb-1.5">2. ¿A quién?</div>
