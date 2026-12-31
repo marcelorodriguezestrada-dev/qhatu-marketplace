@@ -8,11 +8,12 @@ import { SITE_URL } from '@/lib/sitio'
 // WhatsApp (gratis solo a quien le escribió en las últimas 24 h: regla de
 // WhatsApp) y links de WhatsApp para mandar a mano al resto.
 
-export type TipoComunicado = 'capacitacion' | 'inauguracion' | 'aviso'
+export type TipoComunicado = 'capacitacion' | 'inauguracion' | 'aviso' | 'saludo'
 export const TIPOS_COMUNICADO: Record<TipoComunicado, { label: string; emoji: string }> = {
   capacitacion: { label: 'Capacitación', emoji: '🎓' },
   inauguracion: { label: 'Inauguración', emoji: '🎉' },
   aviso: { label: 'Aviso', emoji: '📢' },
+  saludo: { label: 'Saludo', emoji: '🥂' },
 }
 
 export type Comunicado = {
